@@ -34,14 +34,21 @@ function mount(tab){const a=$('app'),hd='<div id="hd"></div>';
  else if(tab==='chat')a.innerHTML=hd+chatSkeleton();
  else a.innerHTML=hd+'<div class="card"><b>خط السير</b><div id="mt"></div></div>'}
 /* زرار الحجز: متعطّل قبل الميعاد ويتفعّل في الثانية بالظبط (بتوقيت السيرفر) */
+/* عدّاد الزرار: أيام ← ساعات (أكتر من ساعة) ← دقايق وثواني في آخر ساعة بس */
+const arU=(n,one,two,few,many)=>n===1?one:n===2?two:(n>=3&&n<=10)?n+' '+few:n+' '+many;
+function cdText(rem){const s=Math.ceil(rem/1000);
+ if(s>=172800)return 'يفتح بعد '+Math.floor(s/86400)+' يوم';
+ if(s>=3600)return 'يفتح بعد '+arU(Math.floor(s/3600),'ساعة','ساعتين','ساعات','ساعة');
+ if(s>=60)return 'يفتح بعد '+Math.floor(s/60)+' دقيقة و '+(s%60)+' ثانية';
+ return 'يفتح بعد '+s+' ثانية'}
 function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book'||c.status!=='open')return;
  const rem=c.book_at?Date.parse(c.book_at)-(Date.now()+skew):0;
- if(rem>0){const s=Math.ceil(rem/1000),m=Math.floor(s/60),t='⏳ يفتح بعد '+(m?m+' دقيقة و ':'')+(s%60)+' ثانية';if(b.textContent!==t)b.textContent=t;b.disabled=true}
+ if(rem>0){const t='⏳ '+cdText(rem);if(b.textContent!==t)b.textContent=t;b.disabled=true}
  else{if(b.disabled||b.textContent!=='احجز'){b.disabled=false;b.textContent='احجز'}}}
 function upd(tab,c){const bs=carB(c),conf=bs.slice(0,capOf(c)),g=grp(c);
  $('hd').innerHTML=`<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${banHtml(c)}<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`;
  if(tab==='book'){fillSel(c);const open=c.status==='open';$('fm').hidden=!open;$('pnm').textContent=PN;
-  $('nt').innerHTML=open?(opened(c)?'':'<div class="notice">⏳ الحجز لسه مفتحش. جهّز محطتك دلوقتي، وزرار «احجز» هيتفعّل لوحده في الميعاد بالظبط. الأولوية لأسرع حجز.</div>'):'<div class="notice">الحجز مقفول لهذه العربة.</div>';
+  $('nt').innerHTML=open?(opened(c)?'':'<div class="notice">⏳ الحجز لسه مفتحش، هيفتح '+bt(c.book_at)+'. جهّز محطتك دلوقتي، وزرار «احجز» هيتفعّل لوحده في الميعاد بالظبط. الأولوية لأسرع حجز.</div>'):'<div class="notice">الحجز مقفول لهذه العربة.</div>';
   $('bres').innerHTML=LAST&&LAST.car===c.id?`<div class="card" style="border:2px solid var(--go)"><div class="top"><b>✅ تم تسجيل حجزك</b><button data-a="bresx" aria-label="إغلاق">✕</button></div><p style="margin:6px 0 0">${esc(LAST.name)} - ${esc(LAST.pos)}</p><p style="margin:4px 0 0">🕒 وقت حجزك بالظبط: <b dir="ltr">${esc(LAST.time)}</b></p></div>`:'';
   tickBtn()}
  else if(tab==='list')$('list').innerHTML=rowsHtml(c,bs,false);

@@ -11,7 +11,7 @@ function updHome(){const cnf=c=>Math.min(carB(c).length,capOf(c)),wt=c=>Math.max
  const ac=CARS.filter(c=>filt==='all'||(filt==='none'?!grp(c):c.group_id===+filt));
  const secs=[['🟢 عربات متاحة للحجز',ac.filter(c=>c.status==='open')],['🔒 عربات مغلقة / منتهية',ac.filter(c=>c.status==='closed'||c.status==='done')],['🚌 رحلات جارية الآن',ac.filter(c=>c.status==='going')]];
  const nOpen=CARS.filter(c=>c.status==='open').length,nClosed=CARS.filter(c=>c.status==='closed'||c.status==='done').length,nGo=CARS.filter(c=>c.status==='going').length,nNone=CARS.filter(c=>!grp(c)).length;
- $('tab').innerHTML=`<div class="top"><div><h1>لوحة التحكم</h1><div class="mut sm">المسؤول</div></div><button class="go" data-a="addcar">+ إضافة عربة</button></div>
+ $('tab').innerHTML=(PW.length<8?'<div class="notice">⚠️ باسورد المسؤول ضعيف. غيّره دلوقتي (8 أحرف على الأقل) <button data-a="go" data-p="settings">تغيير الباسورد</button></div>':'')+`<div class="top"><div><h1>لوحة التحكم</h1><div class="mut sm">المسؤول</div></div><button class="go" data-a="addcar">+ إضافة عربة</button></div>
  <div class="kpis"><div class="kpi"><b>${nOpen}</b>عربات متاحة</div><div class="kpi x"><b>${nClosed}</b>عربات مغلقة</div><div class="kpi a"><b>${nGo}</b>رحلات جارية</div>
  <div class="kpi"><b>${CARS.reduce((a,c)=>a+cnf(c),0)}</b>ركاب مؤكدين</div><div class="kpi x"><b>${CARS.reduce((a,c)=>a+wt(c),0)}</b>احتياطي</div></div>
  <div class="chips"><button class="${filt==='all'?'on':''}" data-a="filt" data-v="all">الكل (${CARS.length})</button>${GR.map(g=>`<button class="${filt==g.id?'on':''}" data-a="filt" data-v="${g.id}">${esc(g.name)} (${CARS.filter(c=>c.group_id===g.id).length})</button>`).join('')}${nNone?`<button class="${filt==='none'?'on':''}" data-a="filt" data-v="none">بدون مجموعة (${nNone})</button>`:''}</div>`
@@ -33,13 +33,13 @@ function render(){const r=R(),a=$('app');a.className='w'+(role?' wide':'');
  const tab=r[0]==='groups'?'groups':r[0]==='settings'?'settings':'home';
  if(render.k!==tab){render.k=tab;window.scrollTo(0,0);
   a.innerHTML=tab==='home'?'<div id="tab"></div>':tab==='groups'?'<div class="hd"><h1>المجموعات</h1></div><div id="gl"></div><div class="card"><b>إضافة مجموعة</b><label>الاسم<input id="gn" placeholder="مثلًا: جامعات"></label><button class="go" data-a="gadd" style="width:100%;margin-top:10px">إضافة</button></div>'
-   :'<div class="hd"><h1>الإعدادات</h1></div><div class="card"><b>تغيير باسورد المسؤول</b><label>الباسورد الجديد (4 أحرف على الأقل)<input id="np" type="password" autocomplete="off"></label><button class="go" data-a="pws" style="width:100%;margin-top:10px">تغيير الباسورد</button></div><div class="card"><button data-a="out" style="width:100%">تسجيل خروج</button></div>'}
+   :'<div class="hd"><h1>الإعدادات</h1></div><div class="card"><b>تغيير باسورد المسؤول</b><label>الباسورد الجديد (8 أحرف على الأقل، حروف وأرقام)<input id="np" type="password" autocomplete="off"></label><button class="go" data-a="pws" style="width:100%;margin-top:10px">تغيير الباسورد</button></div><div class="card"><button data-a="out" style="width:100%">تسجيل خروج</button></div>'}
  if(tab==='home')updHome();else if(tab==='groups')updGroups();
  setNav(ADM.map(t=>({h:t[3],i:t[1],l:t[2],on:t[0]===tab})))}
 $('app').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='pw'){const b=$('app').querySelector('[data-a=alogin]');b&&b.click()}};
 async function pageAct(a,b,i,car){
  switch(a){
- case 'alogin':{const pw=$('pw').value;const {data}=await sb.rpc('admin_login',{pw});if(!data)return toast('كلمة المرور غير صحيحة');role='admin';PW=pw;ssSet('adm',pw);await load();break}
+ case 'alogin':{await loginAdmin($('pw').value);break}
  case 'opencar':go('car/'+i+'/control');break;
  case 'copyp':{const c=CARS.find(y=>y.id===i);if(c)copy(pLink(c.token),'تم نسخ رابط الركاب');break}
  case 'copyd':{const c=CARS.find(y=>y.id===i);if(c)copy(dLink(c.token),'تم نسخ رابط السائق');break}
@@ -50,6 +50,6 @@ async function pageAct(a,b,i,car){
  case 'gadd':{const n=$('gn').value.trim();if(n.length<2)return toast('اكتب اسم المجموعة');const r=await rpc('staff_add_group',{pw:PW,p_name:n},'تمت الإضافة');if(r)$('gn').value='';break}
  case 'gren':{const g=GR.find(y=>y.id===i),n=prompt('الاسم الجديد',g.name);if(n&&n.trim().length>1)rpc('staff_rename_group',{pw:PW,p_id:i,p_name:n},'تم التعديل');break}
  case 'gdel':{const g=GR.find(y=>y.id===i);if(confirm('حذف مجموعة '+g.name+'؟ العربات اللي فيها هتفضل موجودة بدون مجموعة.'))rpc('staff_delete_group',{pw:PW,p_id:i},'تم الحذف');break}
- case 'pws':{const v=$('np').value;if(v.length<4)return toast('4 أحرف على الأقل');const r=await rpc('staff_set_pw',{pw:PW,newpw:v},'تم تغيير الباسورد');if(r){PW=v;ssSet('adm',v);$('np').value=''}break}
+ case 'pws':{const v=$('np').value;if(v.length<8)return toast('الباسورد لازم يكون 8 أحرف على الأقل');const r=await rpc('staff_set_pw',{pw:PW,newpw:v});if(r){toast('تم تغيير الباسورد. سجّل دخول بالباسورد الجديد');logout()}break}
  }}
 start();

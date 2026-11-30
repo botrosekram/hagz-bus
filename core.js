@@ -1,4 +1,6 @@
 /* core.js - الجزء المشترك بين صفحات الراكب والسائق والمسؤول */
+const APP=document.documentElement.dataset.app||'passenger';
+if(typeof document.addEventListener==='function')document.addEventListener('submit',e=>{if(!e.target||e.target.id!=='dform')e.preventDefault()});
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sb=(typeof SUPABASE_URL!=='undefined'&&SUPABASE_URL)?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
 let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false;
@@ -37,12 +39,26 @@ const isoToCairo=iso=>{if(!iso)return{d:'',t:''};const p=cz(iso);return{d:p.year
 
 /* ---- الدخول والبيانات ---- */
 async function auth(){await authCore();if(typeof afterAuth==='function')await afterAuth()}
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},lsDel=k=>{try{localStorage.removeItem(k)}catch(e){}};
 async function authCore(){const r=R();role=null;PW='';
- if(APP==='driver'&&r[0]==='car'&&r[1]){for(const pw of [ss('drv:'+r[1]),ss('adm')]){if(!pw)continue;const {data}=await sb.rpc('driver_login',{p_token:r[1],pw});if(data){role=data;PW=pw;return}}}
- else if(APP==='admin'){const pw=ss('adm');if(pw){const {data}=await sb.rpc('admin_login',{pw});if(data){role='admin';PW=pw}}}}
-function logout(){const r=R();if(role==='admin')ssDel('adm');if(APP==='driver'&&r[1])ssDel('drv:'+r[1]);role=null;PW='';notes={};load()}
-async function rpc(fn,args,ok){const {data,error}=await sb.rpc(fn,args);
- if(error){toast(error.message);if(error.message.includes('كلمة المرور غير صحيحة'))logout();return null}
+ if(APP==='driver'&&r[0]==='car'&&r[1]){const t=r[1];for(const pw of [lsGet('ses:'+t),ss('drv:'+t),lsGet('adm'),ss('adm')]){if(!pw)continue;const {data,error}=await sb.rpc('driver_login',{p_token:t,pw});if(!error&&data){role=data;PW=pw;return}}}
+ else if(APP==='admin'){for(const pw of [lsGet('adm'),ss('adm')]){if(!pw)continue;const {data,error}=await sb.rpc('admin_login',{pw});if(!error&&data){role='admin';PW=pw;return}}}}
+/* دخول بالباسورد مرة واحدة، وبعدها جلسة طويلة بتفضل محفوظة على الموبايل (60 يوم للسائق، 14 للمسؤول) */
+async function loginDriver(t,pw){const {data,error}=await sb.rpc('driver_login',{p_token:t,pw});if(error){toast(error.message);return false}if(!data){toast('الباسورد غير صحيح');return false}
+ const s=await sb.rpc('session_start',{p_token:t,pw});
+ if(!s.error&&s.data){const i=s.data.indexOf(':');role=s.data.slice(0,i);PW=s.data.slice(i+1);lsSet(role==='admin'?'adm':'ses:'+t,PW)}
+ else{role=data;PW=pw;ssSet(data==='admin'?'adm':'drv:'+t,pw)}
+ await load();return true}
+async function loginAdmin(pw){const {data,error}=await sb.rpc('admin_login',{pw});if(error){toast(error.message);return false}if(!data){toast('كلمة المرور غير صحيحة');return false}
+ const s=await sb.rpc('admin_session_start',{pw});
+ if(!s.error&&s.data){role='admin';PW=s.data;lsSet('adm',PW)}else{role='admin';PW=pw;ssSet('adm',pw)}
+ await load();return true}
+function logout(){const r=R();if(PW&&PW.length>=40)sb.rpc('session_end',{t:PW});lsDel('adm');ssDel('adm');if(r[1]){lsDel('ses:'+r[1]);ssDel('drv:'+r[1])}role=null;PW='';notes={};load()}
+const isNet=e=>/fetch|network|failed|timeout|load failed/i.test((e&&e.message)||'');
+async function rpc(fn,args,ok){let res;
+ for(let k=0;k<3;k++){res=await sb.rpc(fn,args);if(!res.error||!isNet(res.error)||fn==='staff_move')break;toast('النت ضعيف، بحاول تاني…');await new Promise(z=>setTimeout(z,1200*(k+1)))}
+ const {data,error}=res;
+ if(error){toast(isNet(error)?'مفيش اتصال بالنت دلوقتي، جرّب تاني':error.message);if(error.message.includes('كلمة المرور غير صحيحة'))logout();return null}
  if(ok)toast(ok);await load();return {data}}
 const confIds=()=>CARS.flatMap(c=>carB(c).slice(0,capOf(c)).map(x=>x.id));
 async function load(){if(!sb)return;const r=R();
@@ -154,7 +170,8 @@ async function subscribePush(){try{const r=R();if(APP==='admin'||r[0]!=='car'||!
  const j=sub.toJSON(),{error}=await sb.rpc('push_save',{p_token:r[1],p_dev:dev,p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth,p_role:APP==='driver'?'driver':'passenger'});
  if(error)return false;pushActive=true;return true}catch(e){return false}}
 function badge(n){try{if(n>0&&navigator.setAppBadge)navigator.setAppBadge(n);else if(navigator.clearAppBadge)navigator.clearAppBadge()}catch(e){}}
-if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden)badge(0)});
+if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(!document.hidden){badge(0);if(typeof load==='function'&&sb)load()}});
+if(typeof window.addEventListener==='function'){window.addEventListener('online',()=>{if(sb)load()});try{if(APP!=='passenger'&&navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
 
 /* ---- شاشات التحكم المشتركة (سائق + مسؤول) ---- */
 function carHead(c,extra){const g=grp(c);return `<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1><span class="stt ${c.status}">${STL[c.status]}</span></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}<div class="mut sm">🚌 الرحلات السابقة: <b>${c.trips_done||0}</b>${c.capacity==null?' - غير محدودة العدد':' - '+c.capacity+' مقعد'}</div>${extra||''}</div>`}
@@ -186,7 +203,7 @@ function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},o
   {k:'g2',l:'اسم المجموعة الجديدة (لو اخترت + مجموعة جديدة)',v:''}]),
   {k:'cm',l:'نوع العربة',t:'sel',o:[['l','محدودة العدد (مقاعد + احتياطي)'],['u','غير محدودة العدد (بدون احتياطي)']],v:c&&c.capacity==null?'u':'l'},
   {k:'c',l:'عدد المقاعد (للمحدودة فقط)',t:'number',v:c&&c.capacity?c.capacity:14},
-  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الحضانة أو المكان)',t:'area',v:c&&c.details||''},
+  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الكنيسة أو المكان)',t:'area',v:c&&c.details||''},
   {k:'h',l:'موعد انطلاق الرحلة - الساعة',t:'sel',o:HR,v:f.h},{k:'m',l:'الدقيقة',t:'sel',o:MN,v:f.m},
   {k:'a',l:'صباحًا / مساءً',t:'sel',o:[['','بدون موعد'],['ص','ص (صباحًا)'],['م','م (مساءً)']],v:f.ap},
   {k:'bd',l:'⏳ فتح الحجز تلقائيًا - التاريخ (اتركه فاضي = الحجز مفتوح فورًا)',t:'date',v:ob.d},
@@ -199,7 +216,7 @@ async function saveCar(v,c,drv){let g=v.g;if(!drv&&g==='new'){if((v.g2||'').trim
  if(c&&drv){await rpc('staff_edit_car_drv',{pw:PW,p_car:c.id,...a},'تم حفظ التعديلات')}
  else if(c){const r=await rpc('staff_edit_car',{pw:PW,p_id:c.id,p_group:g?+g:null,...a},'تم حفظ التعديلات');if(r&&v.w.trim())toast('تم حفظ التعديلات وتغيير باسورد السائق')}
  else{const r=await rpc('staff_add_car',{pw:PW,p_group:g?+g:null,...a});if(r&&r.data)showCreds(r.data.token,r.data.pw||v.w.trim())}}
-const settingsSkeleton=c=>`<div class="card"><b>بيانات الرحلة</b><form id="sf" onsubmit="return false">${fieldsHtml(carFields(c,APP==='driver'))}<button type="button" class="go" data-a="savecar" style="width:100%;margin-top:14px;padding:13px">حفظ التعديلات</button></form></div>
+const settingsSkeleton=c=>`<div class="card"><b>بيانات الرحلة</b><form id="sf">${fieldsHtml(carFields(c,APP==='driver'))}<button type="button" class="go" data-a="savecar" style="width:100%;margin-top:14px;padding:13px">حفظ التعديلات</button></form></div>
  <div class="card danger"><b>منطقة الخطر</b><p class="mut sm">تصفير الرحلة بيمسح كل الحجوزات والملاحظات ويبدأ رحلة جديدة من الأول.</p><button class="red" data-a="reset" style="width:100%">♻️ تصفير الرحلة (رحلة جديدة)</button></div>`;
 
 /* ---- نوافذ الفورم ---- */
@@ -213,7 +230,7 @@ function passForm(x,cid){const c=curCar(),p0=P(c)[0];form(x?'تعديل بيان
 
 /* ---- الأحداث المشتركة ---- */
 async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,i=+b.dataset.i||0,car=curCar(),cid=car?car.id:0,x=B.find(y=>y.id===i);
- const trip=act=>rpc('staff_trip',{pw:PW,p_car:cid,act});
+ const trip=act=>rpc('staff_trip',{pw:PW,p_car:cid,act,p_from:act==='next'&&car?car.cur:null});
  switch(a){
  case 'go':go(b.dataset.p);break;
  case 'out':logout();break;
