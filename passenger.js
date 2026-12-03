@@ -1,5 +1,5 @@
 /* passenger.js - صفحة الراكب */
-const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات']];
+const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
 let PN=null;   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
 async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}}
 function fillSel(c){const k=JSON.stringify(ST.filter(s=>s.car_id===c.id));if(fillSel.k===k||!$('st'))return;fillSel.k=k;const s=$('st').value,d=$('dr').value;
@@ -23,7 +23,6 @@ function render(){const r=R(),a=$('app');
 function mount(tab){const a=$('app'),hd='<div id="hd"></div>';
  if(tab==='book'){fillSel.k='';a.innerHTML=hd+`<div id="bres"></div><div id="nt"></div>
  <div class="card" id="fm"><b>احجز مقعدك</b>
- <div style="margin-top:8px">👤 اسمك: <b id="pnm"></b> <button data-a="rename" style="padding:2px 9px;font-size:12px">تغيير</button></div>
  <label for="st">هتركب منين؟</label><select id="st"></select>
  <input id="pko" placeholder="اكتب وصف مكانك (الشارع - العمارة - علامة مميزة)" hidden style="margin-top:8px">
  <label for="dr">هتنزل فين؟</label><select id="dr"></select>
@@ -32,6 +31,7 @@ function mount(tab){const a=$('app'),hd='<div id="hd"></div>';
   $('st').onchange=()=>{$('pko').hidden=$('st').value!=='other'};$('dr').onchange=()=>{$('dro').hidden=$('dr').value!=='other'}}
  else if(tab==='list')a.innerHTML=hd+'<div class="card"><b>قائمة الحجز</b><div id="list"></div></div>';
  else if(tab==='chat')a.innerHTML=hd+chatSkeleton();
+ else if(tab==='settings')a.innerHTML=hd+'<div id="stt"></div>';
  else a.innerHTML=hd+'<div class="card"><b>خط السير</b><div id="mt"></div></div>'}
 /* زرار الحجز: متعطّل قبل الميعاد ويتفعّل في الثانية بالظبط (بتوقيت السيرفر) */
 /* عدّاد الزرار: أيام ← ساعات (أكتر من ساعة) ← دقايق وثواني في آخر ساعة بس */
@@ -41,20 +41,25 @@ function cdText(rem){const s=Math.ceil(rem/1000);
  if(s>=3600)return 'يفتح بعد '+arU(Math.floor(s/3600),'ساعة','ساعتين','ساعات','ساعة');
  if(s>=60)return 'يفتح بعد '+Math.floor(s/60)+' دقيقة و '+(s%60)+' ثانية';
  return 'يفتح بعد '+s+' ثانية'}
-function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book'||c.status!=='open')return;
+function settingsHtml(){const has=typeof Notification!=='undefined',on=has&&Notification.permission==='granted'&&lsGet('notif')==='1',den=has&&Notification.permission==='denied',inst=standalone();
+ return `<div class="card"><b>👤 اسمك</b><p style="margin:8px 0">${esc(PN)}</p><button data-a="rename">تغيير الاسم</button><p class="mut sm" style="margin-bottom:0">بيتثبت بعد أول حجز أو رسالة.</p></div>
+ <div class="card"><b>🔔 الإشعارات</b><p style="margin:8px 0">${!has?'المتصفح ده مش بيدعم الإشعارات.':on?'✅ شغّالة. هتوصلك إشعارات الرحلة والشات.':den?'⛔ ممنوعة. فعّلها من إعدادات المتصفح أو الموبايل للموقع.':'مش مفعّلة.'}</p>${has&&!on&&!den?'<button class="go" data-a="ntf">تفعيل الإشعارات</button>':''}</div>
+ <div class="card"><b>📲 تثبيت التطبيق</b><p style="margin:8px 0">${inst?'✅ التطبيق مثبّت على موبايلك.':'ثبّت التطبيق عشان يفتح مباشرة من الشاشة الرئيسية.'}</p>${inst?'':'<button class="go" data-a="inst">تثبيت التطبيق</button>'}</div>`}
+function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book'||(c.status!=='open'&&c.status!=='going')||c.book_closed)return;
  const rem=c.book_at?Date.parse(c.book_at)-(Date.now()+skew):0;
  if(rem>0){const t='⏳ '+cdText(rem);if(b.textContent!==t)b.textContent=t;b.disabled=true}
  else{if(b.disabled||b.textContent!=='احجز'){b.disabled=false;b.textContent='احجز'}}}
 function upd(tab,c){const bs=carB(c),conf=bs.slice(0,capOf(c)),g=grp(c);
- $('hd').innerHTML=`<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${banHtml(c)}<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`;
- if(tab==='book'){fillSel(c);const open=c.status==='open';$('fm').hidden=!open;$('pnm').textContent=PN;
-  $('nt').innerHTML=open?(opened(c)?'':'<div class="notice">⏳ الحجز لسه مفتحش، هيفتح '+bt(c.book_at)+'. جهّز محطتك دلوقتي، وزرار «احجز» هيتفعّل لوحده في الميعاد بالظبط. الأولوية لأسرع حجز.</div>'):'<div class="notice">الحجز مقفول لهذه العربة.</div>';
+ $('hd').innerHTML=`<div class="hello">أهلًا يا <b>${esc(PN)}</b> 👋</div><div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${banHtml(c)}<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`;
+ if(tab==='book'){fillSel(c);const open=(c.status==='open'||c.status==='going')&&!c.book_closed;$('fm').hidden=!open;
+  $('nt').innerHTML=open?(opened(c)?(c.status==='going'?'<div class="notice">🚐 الرحلة بدأت والحجز لسه مفتوح لحد ما السائق يقفله أو ينهي الرحلة.</div>':''):'<div class="notice">⏳ الحجز لسه مفتحش، هيفتح '+bt(c.book_at)+'. جهّز محطتك دلوقتي، وزرار «احجز» هيتفعّل لوحده في الميعاد بالظبط. الأولوية لأسرع حجز.</div>'):'<div class="notice">الحجز مقفول لهذه العربة.</div>';
   $('bres').innerHTML=LAST&&LAST.car===c.id?`<div class="card" style="border:2px solid var(--go)"><div class="top"><b>✅ تم تسجيل حجزك</b><button data-a="bresx" aria-label="إغلاق">✕</button></div><p style="margin:6px 0 0">${esc(LAST.name)} - ${esc(LAST.pos)}</p><p style="margin:4px 0 0">🕒 وقت حجزك بالظبط: <b dir="ltr">${esc(LAST.time)}</b></p></div>`:'';
   tickBtn()}
  else if(tab==='list')$('list').innerHTML=rowsHtml(c,bs,false);
  else if(tab==='chat')updChat();
+ else if(tab==='settings')$('stt').innerHTML=settingsHtml();
  else $('mt').innerHTML=metroHtml(c,conf)}
-async function doBook(){const c=CARS[0];if(!c||!PN)return;if(c.status!=='open')return toast('الحجز مقفول');
+async function doBook(){const c=CARS[0];if(!c||!PN)return;if((c.status!=='open'&&c.status!=='going')||c.book_closed)return toast('الحجز مقفول');
  if(!opened(c))return toast('الحجز لسه مفتحش');
  const sv=$('st').value,pt=$('pko').value.trim(),dv=$('dr').value,drop=dv==='other'?$('dro').value.trim():dv;
  if(carB(c).some(x=>nk(x.name)===nk(PN)))return toast('الاسم ده محجوز بالفعل في العربة دي');
@@ -70,6 +75,8 @@ async function doBook(){const c=CARS[0];if(!c||!PN)return;if(c.status!=='open')r
  const cc=CARS[0]||c,pos=carB(cc).findIndex(x=>x.id===res.data.id)+1,cp=capOf(cc);
  LAST={car:cc.id,name:PN,pos:pos<=cp?'رقمك '+pos+' (مؤكد)':'احتياطي رقم '+(pos-cp),time:bt(res.data.created_at,'ms')};render();toast(pos<=cp?`تم حجزك، رقمك ${pos}`:`العربة مكتملة، انت احتياطي رقم ${pos-cp}`)}
 async function pageAct(a){
+ if(a==='inst'){await doInstall();render();return}
+ if(a==='ntf'){await doNotif();return}
  if(a==='regname'){const n=($('gn').value||'').trim();if(n.length<2)return toast('اكتب اسمك (حرفين على الأقل)');const {data,error}=await sb.rpc('dev_register',{p_dev:dev,p_name:n});if(error)return toast(error.message);PN=data||'';loadChat.me=0;render();return}
  if(a==='rename'){form('تغيير الاسم',[{k:'n',l:'اسمك الجديد (بيتثبت بعد أول حجز أو رسالة)',v:PN}],async v=>{const {data,error}=await sb.rpc('dev_rename',{p_dev:dev,p_name:v.n});if(error)return toast(error.message);PN=data;loadChat.me=0;render();toast('تم تغيير الاسم')});return}
  if(a==='openlink'){const m=(($('lk')||{}).value||'').match(/[0-9a-f]{24}/i);if(!m)return toast('الرابط أو الكود غير صحيح');return go('car/'+m[0].toLowerCase())}
