@@ -17,6 +17,7 @@ const base=()=>location.href.split('#')[0].replace(/[^\/]*$/,'');
 const pLink=t=>base()+'#/car/'+t,dLink=t=>base()+'driver.html#/car/'+t;
 const STL={open:'متاحة',closed:'مغلقة',going:'في رحلة',done:'منتهية'};
 const capOf=c=>c.capacity==null?Infinity:c.capacity;
+const nextStop=c=>{const conf=carB(c).slice(0,capOf(c));return P(c).find(s=>s.ord>c.cur&&conf.some(x=>x.stop_id===s.id))};
 const opened=c=>!c.book_at||Date.now()+skew>=Date.parse(c.book_at);
 async function copy(t,msg){try{await navigator.clipboard.writeText(t);toast(msg||'تم النسخ')}catch(e){prompt('انسخ:',t)}}
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4500)}
@@ -80,10 +81,10 @@ function start(){if(!sb){render();return}
 
 /* ---- مكونات العرض المشتركة ---- */
 const banner=c=>{const dp=c.depart?' - موعد الانطلاق '+t12(c.depart):'',cs=P(c).find(s=>s.ord===c.cur);
- return c.status==='open'?(opened(c)?'الحجز مفتوح - الرحلة لم تبدأ بعد'+dp:'⏳ الحجز لسه مفتحش - هيفتح '+bt(c.book_at)+dp):c.status==='closed'?'الحجز مقفول'+dp:c.status==='going'?(c.book_closed?'':'الحجز لسه مفتوح - ')+'السائق بدأ الرحلة - العربة دلوقتي عند: '+(cs?cs.name:'—')+(P(c).find(s=>s.ord>c.cur)?' - وداخلة على: '+P(c).find(s=>s.ord>c.cur).name:' - دي آخر محطة')+dp:'انتهت الرحلة'};
+ return c.status==='open'?(opened(c)?'الحجز مفتوح - الرحلة لم تبدأ بعد'+dp:'⏳ الحجز لسه مفتحش - هيفتح '+bt(c.book_at)+dp):c.status==='closed'?'الحجز مقفول'+dp:c.status==='going'?(c.book_closed?'':'الحجز لسه مفتوح - ')+'السائق بدأ الرحلة - العربة دلوقتي عند: '+(cs?cs.name:'—')+(nextStop(c)?' - وداخلة على: '+nextStop(c).name:' - دي آخر محطة')+dp:'انتهت الرحلة'};
 const alertBox=c=>c.alert_text&&(c.status==='open'||c.status==='closed')?`<div class="albox">📣 <b>تنبيه من السائق</b><div>${esc(c.alert_text)}</div></div>`:'';
 const banHtml=c=>alertBox(c)+`<div class="ban${c.status==='going'?' g':''}" aria-live="polite">${esc(banner(c))}</div>`;
-function metroHtml(c,conf){const PS=P(c),going=c.status==='going'||c.status==='done',al=alertBox(c);
+function metroHtml(c,conf){const going=c.status==='going'||c.status==='done',PS=c.status==='going'?P(c).filter(s=>s.ord===c.cur||conf.some(x=>x.stop_id===s.id)):P(c),al=alertBox(c);
  if(!PS.length)return al+ '<p class="mut">لسه مفيش محطات في خط السير.'+(role?' ضيفها من تبويب المحطات.':'')+'</p>';
  const o=conf.filter(x=>!x.stop_id).length;
  return al+'<ol class="m">'+PS.map((s,i)=>{const k=conf.filter(x=>x.stop_id===s.id).length,cl=c.status==='done'||(going&&c.cur>s.ord)?'p':(going&&c.cur===s.ord?'c':'');
@@ -123,7 +124,7 @@ function chatSkeleton(){updChat.n=undefined;
  return `<div class="card"><div class="top"><b>💬 شات العربة</b><span class="mut sm">كل اللي في العربة دي بيشوفوا الرسايل</span></div><div id="cm" class="msgs"></div>
  <div class="cin"><div id="cname"></div><div class="crow"><input id="ci" maxlength="500" placeholder="اكتب رسالتك…" autocomplete="off"><button class="go" data-a="csend">إرسال</button></div></div></div>`}
 function updChat(){const box=$('cm');if(!box)return;const c=curCar();
- const cn=$('cname');if(cn&&updChat.n!==(CHN||'')+(role?'#':'')){updChat.n=(CHN||'')+(role?'#':'');cn.innerHTML=role?'':(CHN?`<div class="mut sm" style="margin-top:8px">اسمك: <b>${esc(CHN)}</b></div>`:'<input id="cn" maxlength="30" placeholder="اسمك">')}
+ const cn=$('cname');if(cn&&updChat.n!==(CHN||'')+(role?'#':'')){updChat.n=(CHN||'')+(role?'#':'');cn.innerHTML=role?'':(CHN?'':'<input id="cn" maxlength="30" placeholder="اسمك">')}
  const near=!box.scrollHeight||box.scrollHeight-box.scrollTop-box.clientHeight<90;
  box.innerHTML=CH.length?CH.map(m=>{const own=ownMsg(m);return `<div class="msg ${own?'me':''}"><div class="mb ${m.role!=='passenger'?'st':''}"><div class="mn">${m.role==='driver'?'🚐 ':m.role==='admin'?'🛡️ ':''}${esc(m.name)}</div><div class="mt">${esc(m.body)}</div><div class="md">${bt(m.created_at)}${role?` <button data-a="cdel" data-i="${m.id}" aria-label="حذف">✕</button>`:''}</div></div></div>`}).join(''):'<p class="mut" style="text-align:center;margin-top:30px">مفيش رسايل لسه. ابدأ المحادثة 👋</p>';
  if(near||!updChat.done){box.scrollTop=box.scrollHeight;updChat.done=true}
@@ -144,18 +145,23 @@ function carEvents(){const c=APP==='passenger'?CARS[0]:null;if(!c){PC=null;retur
  const op=c.status==='open'&&opened(c);
  if(PC&&PC.id===c.id){
   if(c.status==='going'&&PC.status!=='going')notify('🚐 بدأت الرحلة',c.name,'st');
-  else if(c.status==='going'&&c.cur!==PC.cur){const s=P(c).find(x=>x.ord===c.cur);{const nx=P(c).find(x=>x.ord>c.cur);notify('📍 العربة عند «'+(s?s.name:'؟')+'»',nx?'داخلة بعدها على «'+nx.name+'»':'دي آخر محطة','cur')}}
+  else if(c.status==='going'&&c.cur!==PC.cur){const s=P(c).find(x=>x.ord===c.cur);{const nx=nextStop(c);notify('📍 العربة عند «'+(s?s.name:'؟')+'»',nx?'داخلة بعدها على «'+nx.name+'»':'دي آخر محطة','cur')}}
   if(op&&!PC.op)notify('✅ الحجز فتح!','احجز مقعدك دلوقتي - '+c.name,'open');
   if(c.alert_text&&c.alert_text!==PC.al)notify('📣 استعدوا - '+c.name,c.alert_text,'alert');
   if(c.status==='done'&&PC.status!=='done')notify('🏁 انتهت الرحلة',c.name,'end')}
  PC={id:c.id,status:c.status,cur:c.cur,op,al:c.alert_text}}
-const standalone=()=>{try{return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone}catch(e){return false}};
+const standalone=()=>{try{return (window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone||(document.referrer||'').startsWith('android-app://')}catch(e){return false}};
+const isAndroid=()=>/android/i.test((navigator.userAgent||''));
 const isIOS=()=>/iphone|ipad|ipod/i.test((navigator.userAgent||''));
 function hx(){const h=$('hx');if(!h)return;let s='';
- if(!standalone()&&(DEF||isIOS()))s+='<button data-x="inst" style="padding:5px 10px;font-size:13px">📲 تثبيت</button>';
+ if(!standalone()&&(DEF||isIOS()||isAndroid()))s+='<button data-x="inst" style="padding:5px 10px;font-size:13px">📲 تثبيت</button>';
  if(typeof Notification!=='undefined'&&Notification.permission==='default')s+='<button data-x="ntf" style="padding:5px 10px;font-size:13px;margin-inline-start:6px">🔔 تنبيهات</button>';
  h.innerHTML=s}
-async function doInstall(){if(DEF){DEF.prompt();await DEF.userChoice;DEF=null;hx()}else alert('على الآيفون: دوس زر المشاركة (⬆️) في سفاري، واختار "إضافة إلى الشاشة الرئيسية"، ثم "إضافة".')}
+async function doInstall(){
+ if(DEF){try{DEF.prompt();const r=await DEF.userChoice;DEF=null;hx();if(r&&r.outcome==='accepted')toast('جارٍ تثبيت التطبيق…');if(typeof render==='function')render();return}catch(e){DEF=null}}
+ if(isIOS())alert('على الآيفون: دوس زر المشاركة (⬆️) في سفاري، واختار "إضافة إلى الشاشة الرئيسية"، ثم "إضافة".');
+ else if(isAndroid())alert('على الأندرويد: افتح قايمة المتصفح (⋮ أو ☰) من فوق، واختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، ثم «تثبيت».\n\nلو مفيش الخيار ده: افتح الموقع من متصفح Chrome.');
+ else alert('من المتصفح: دوس أيقونة التثبيت في شريط العنوان، أو من القايمة اختار «تثبيت التطبيق».')}
 async function doNotif(){if(typeof Notification==='undefined')return toast('المتصفح ده مش بيدعم الإشعارات');
  const p=await Notification.requestPermission();
  if(p==='granted'){lsSet('notif','1');toast('تم تفعيل التنبيهات');const ok=await subscribePush();notify('🔔 التنبيهات شغالة',ok?'هتوصلك الإشعارات حتى والتطبيق مقفول':'هتوصلك التنبيهات لما الصفحة تفضل مفتوحة في الخلفية','t',true)}
@@ -181,7 +187,7 @@ if(typeof window.addEventListener==='function'){window.addEventListener('online'
 /* ---- شاشات التحكم المشتركة (سائق + مسؤول) ---- */
 function carHead(c,extra){const g=grp(c);return `<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1><span class="stt ${c.status}">${STL[c.status]}</span></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}<div class="mut sm">🚌 الرحلات السابقة: <b>${c.trips_done||0}</b>${c.capacity==null?' - غير محدودة العدد':' - '+c.capacity+' مقعد'}</div>${extra||''}</div>`}
 function ctlHtml(c){const s=c.status,PS=P(c);
- return `<div class="ctl"><button class="go" data-a="start" ${s==='open'||s==='closed'?'':'disabled'}>بدء الرحلة</button><button data-a="next" ${s==='going'&&PS.some(p=>p.ord>c.cur)?'':'disabled'}>وصلنا المحطة التالية</button><button class="red" data-a="end" ${s==='going'?'':'disabled'}>إنهاء الرحلة</button>
+ return `<div class="ctl"><button class="go" data-a="start" ${s==='open'||s==='closed'?'':'disabled'}>بدء الرحلة</button><button data-a="next" ${s==='going'&&nextStop(c)?'':'disabled'}>وصلنا المحطة التالية</button><button class="red" data-a="end" ${s==='going'?'':'disabled'}>إنهاء الرحلة</button>
  ${s==='open'?(!opened(c)?'<button data-a="openb">فتح الحجز الآن</button>':'<button data-a="closeb">قفل الحجز</button>'):s==='going'?(c.book_closed?'<button data-a="openb">فتح الحجز</button>':'<button data-a="closeb">قفل الحجز</button>'):s==='closed'||(s==='done'&&APP==='admin')?'<button data-a="openb">فتح الحجز</button>':'<button disabled>الحجز مقفول</button>'}
  <button data-a="alert" ${s==='open'||s==='closed'?'':'disabled'}>📣 تنبيه الاستعداد للركاب</button>
  <button data-a="sched" ${s==='open'||s==='closed'?'':'disabled'}>⏳ تحديد موعد فتح الحجز</button></div>`}
