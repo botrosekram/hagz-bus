@@ -3,7 +3,8 @@ const APP=document.documentElement.dataset.app||'passenger';
 if(typeof document.addEventListener==='function')document.addEventListener('submit',e=>{if(!e.target||e.target.id!=='dform')e.preventDefault()});
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sb=(typeof SUPABASE_URL!=='undefined'&&SUPABASE_URL)?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
-let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false;
+let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false,VIS=[];
+const tabNow=()=>{const r=R();return APP==='admin'?(r[0]==='car'?r[2]:null):r[2]};
 try{mine=JSON.parse(localStorage.getItem('mine2')||'{}')}catch(e){}
 const saveMine=()=>{try{localStorage.setItem('mine2',JSON.stringify(mine))}catch(e){}};
 const dev=(()=>{try{let d=localStorage.getItem('dev1');if(!d){d=[...Array(24)].map(()=>Math.floor(Math.random()*16).toString(16)).join('');localStorage.setItem('dev1',d)}return d}catch(e){return ''}})();
@@ -69,6 +70,7 @@ async function load(){if(!sb)return;const r=R();
  else{CARS=[];B=[];GR=[];ST=[]}
  const nc=role&&curCar();notes={};
  if(nc){const n=await sb.rpc('staff_notes',{pw:PW,p_car:nc.id});if(n.error){logout();return}n.data.forEach(x=>notes[x.booking_id]=x.note)}
+ VIS=[];if(nc&&tabNow()==='riders'){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
  const old=prev,conf=confIds();loaded=true;await loadChat();
  try{const pt=(APP!=='admin'&&r[0]==='car')?r[1]:null;if(pt&&CARS[0]&&subscribePush.k!==pt&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem('notif')==='1'){subscribePush.k=pt;subscribePush()}}catch(e){}
  if(document.hidden)badge(unreadN);
@@ -81,7 +83,7 @@ function start(){if(!sb){render();return}
 
 /* ---- مكونات العرض المشتركة ---- */
 const banner=c=>{const dp=c.depart?' - موعد الانطلاق '+t12(c.depart):'',cs=P(c).find(s=>s.ord===c.cur);
- return c.status==='open'?(opened(c)?'الحجز مفتوح - الرحلة لم تبدأ بعد'+dp:'⏳ الحجز لسه مفتحش - هيفتح '+bt(c.book_at)+dp):c.status==='closed'?'الحجز مقفول'+dp:c.status==='going'?(c.book_closed?'':'الحجز لسه مفتوح - ')+'السائق بدأ الرحلة - العربة دلوقتي عند: '+(cs?cs.name:'—')+(nextStop(c)?' - وداخلة على: '+nextStop(c).name:' - دي آخر محطة')+dp:'انتهت الرحلة'};
+ return c.status==='open'?(opened(c)?'الحجز مفتوح - الرحلة لم تبدأ بعد'+dp:'⏳ الحجز لسه مفتحش - هيفتح '+bt(c.book_at)+dp):c.status==='closed'?'الحجز مقفول'+dp:c.status==='going'?'السائق بدأ الرحلة - العربة دلوقتي عند: '+(cs?cs.name:'—')+(nextStop(c)?' - وداخلة على: '+nextStop(c).name:' - دي آخر محطة')+dp:'انتهت الرحلة'};
 const alertBox=c=>c.alert_text&&(c.status==='open'||c.status==='closed')?`<div class="albox">📣 <b>تنبيه من السائق</b><div>${esc(c.alert_text)}</div></div>`:'';
 const banHtml=c=>alertBox(c)+`<div class="ban${c.status==='going'?' g':''}" aria-live="polite">${esc(banner(c))}</div>`;
 function metroHtml(c,conf){const going=c.status==='going'||c.status==='done',PS=c.status==='going'?P(c).filter(s=>s.ord===c.cur||conf.some(x=>x.stop_id===s.id)):P(c),al=alertBox(c);
@@ -185,7 +187,7 @@ if(typeof document.addEventListener==='function')document.addEventListener('visi
 if(typeof window.addEventListener==='function'){window.addEventListener('online',()=>{if(sb)load()});try{if(APP!=='passenger'&&navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}}
 
 /* ---- شاشات التحكم المشتركة (سائق + مسؤول) ---- */
-function carHead(c,extra){const g=grp(c);return `<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1><span class="stt ${c.status}">${STL[c.status]}</span></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}<div class="mut sm">🚌 الرحلات السابقة: <b>${c.trips_done||0}</b>${c.capacity==null?' - غير محدودة العدد':' - '+c.capacity+' مقعد'}</div>${extra||''}</div>`}
+function carHead(c,extra){const g=grp(c);return `<div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1><span class="stt ${c.status}">${STL[c.status]}</span></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}<div class="mut sm">🚌 الرحلات السابقة: <b>${c.trips_done||0}</b>${c.visitors!=null?' - 👥 مسجلين: <b>'+c.visitors+'</b> (حجزوا '+c.visitors_booked+')':''}${c.capacity==null?' - غير محدودة العدد':' - '+c.capacity+' مقعد'}</div>${extra||''}</div>`}
 function ctlHtml(c){const s=c.status,PS=P(c);
  return `<div class="ctl"><button class="go" data-a="start" ${s==='open'||s==='closed'?'':'disabled'}>بدء الرحلة</button><button data-a="next" ${s==='going'&&nextStop(c)?'':'disabled'}>وصلنا المحطة التالية</button><button class="red" data-a="end" ${s==='going'?'':'disabled'}>إنهاء الرحلة</button>
  ${s==='open'?(!opened(c)?'<button data-a="openb">فتح الحجز الآن</button>':'<button data-a="closeb">قفل الحجز</button>'):s==='going'?(c.book_closed?'<button data-a="openb">فتح الحجز</button>':'<button data-a="closeb">قفل الحجز</button>'):s==='closed'||(s==='done'&&APP==='admin')?'<button data-a="openb">فتح الحجز</button>':'<button disabled>الحجز مقفول</button>'}
@@ -193,8 +195,10 @@ function ctlHtml(c){const s=c.status,PS=P(c);
  <button data-a="sched" ${s==='open'||s==='closed'?'':'disabled'}>⏳ تحديد موعد فتح الحجز</button></div>`}
 function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
  return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
+function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
+ return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small></div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
- return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>قائمة الحجز</b>${rowsHtml(c,bs,true)}</div><div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf)}</div>`}
+ return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>قائمة الحجز</b>${rowsHtml(c,bs,true)}</div><div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf)}</div>`+visHtml()}
 
 /* المحطات (لكل عربة محطاتها) - الفورم بتتبني مرة واحدة والقوايم بتتحدث */
 const stopsSkeleton=()=>`<div id="sl"></div><div class="card"><b>إضافة محطة</b>
@@ -259,6 +263,7 @@ async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const 
   v=>{const off=v.x==='c'||!v.bd;rpc('staff_set_bookat',{pw:PW,p_car:cid,p_bookat:off?null:cairoToIso(v.bd,to24(v.bh,v.bm,v.ba))},off?'تم إلغاء الجدولة':'تم حفظ موعد فتح الحجز')});break}
  case 'csend':await csend();break;
  case 'cdel':if(confirm('حذف الرسالة؟')){const r=await sb.rpc('chat_delete',{pw:PW,p_id:i});if(r.error)toast(r.error.message);else{CH=CH.filter(m=>m.id!==i);updChat()}}break;
+ case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'»؟'+(v.booked?' وعنده حجز في العربة دي، هيتحذف معاه.':'')+' وهيقدر يسجّل من جديد.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم');break}
  case 'addp':passForm(null,cid);break;
  case 'edit':passForm(x,cid);break;
  case 'del':confirm('حذف '+x.name+'؟')&&rpc('staff_delete',{pw:PW,p_id:i},'تم الحذف');break;

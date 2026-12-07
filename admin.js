@@ -6,6 +6,7 @@ function carCard(c){const bs=carB(c),cp=capOf(c),conf=Math.min(bs.length,cp),w=M
  ${c.details?`<div class="mut sm">${esc(c.details)}</div>`:''}${cp===Infinity?'':`<div class="bar"><i style="width:${p}%"></i></div>`}
  <div class="sm">${cp===Infinity?bs.length+' حاجز (غير محدودة العدد)':conf+'/'+cp+' مقعد'+(w?' - احتياطي '+w:'')}</div>
  <div class="sm mut">${c.depart?'🕒 '+t12(c.depart):''}${wait?' - ⏳ الحجز يفتح '+bt(c.book_at):''}${c.status==='going'&&cs?' - عند: '+esc(cs.name):''} - رحلات سابقة: ${c.trips_done||0}</div>
+ <div class="sm mut">👥 مسجلين بالرابط: ${c.visitors||0} (حجزوا ${c.visitors_booked||0})</div>
  <div class="cb"><button data-a="opencar" data-i="${c.id}">فتح والتحكم</button><button data-a="copyp" data-i="${c.id}">🔗 رابط الركاب</button></div></article>`}
 function updHome(){const cnf=c=>Math.min(carB(c).length,capOf(c)),wt=c=>Math.max(0,carB(c).length-capOf(c));
  const ac=CARS.filter(c=>filt==='all'||(filt==='none'?!grp(c):c.group_id===+filt));
@@ -13,7 +14,7 @@ function updHome(){const cnf=c=>Math.min(carB(c).length,capOf(c)),wt=c=>Math.max
  const nOpen=CARS.filter(c=>c.status==='open').length,nClosed=CARS.filter(c=>c.status==='closed'||c.status==='done').length,nGo=CARS.filter(c=>c.status==='going').length,nNone=CARS.filter(c=>!grp(c)).length;
  $('tab').innerHTML=(PW.length<8?'<div class="notice">⚠️ باسورد المسؤول ضعيف. غيّره دلوقتي (8 أحرف على الأقل) <button data-a="go" data-p="settings">تغيير الباسورد</button></div>':'')+`<div class="top"><div><h1>لوحة التحكم</h1><div class="mut sm">المسؤول</div></div><button class="go" data-a="addcar">+ إضافة عربة</button></div>
  <div class="kpis"><div class="kpi"><b>${nOpen}</b>عربات متاحة</div><div class="kpi x"><b>${nClosed}</b>عربات مغلقة</div><div class="kpi a"><b>${nGo}</b>رحلات جارية</div>
- <div class="kpi"><b>${CARS.reduce((a,c)=>a+cnf(c),0)}</b>ركاب مؤكدين</div><div class="kpi x"><b>${CARS.reduce((a,c)=>a+wt(c),0)}</b>احتياطي</div></div>
+ <div class="kpi"><b>${CARS.reduce((a,c)=>a+cnf(c),0)}</b>ركاب مؤكدين</div><div class="kpi x"><b>${CARS.reduce((a,c)=>a+wt(c),0)}</b>احتياطي</div><div class="kpi"><b>${CARS.reduce((a,c)=>a+(c.visitors||0),0)}</b>أسماء مسجلة بالروابط</div></div>
  <div class="chips"><button class="${filt==='all'?'on':''}" data-a="filt" data-v="all">الكل (${CARS.length})</button>${GR.map(g=>`<button class="${filt==g.id?'on':''}" data-a="filt" data-v="${g.id}">${esc(g.name)} (${CARS.filter(c=>c.group_id===g.id).length})</button>`).join('')}${nNone?`<button class="${filt==='none'?'on':''}" data-a="filt" data-v="none">بدون مجموعة (${nNone})</button>`:''}</div>`
  +secs.map(s=>`<details class="sec" open><summary>${s[0]} <span class="tag">${s[1].length}</span></summary><div class="gr">${s[1].map(carCard).join('')||'<p class="mut">لا توجد عربات هنا.</p>'}</div></details>`).join('')}
 function updGroups(){$('gl').innerHTML='<div class="card"><b>المجموعات (الأقسام)</b>'+(GR.map(g=>`<div class="row"><div class="t">${esc(g.name)}<small>${CARS.filter(c=>c.group_id===g.id).length} عربة</small></div><div class="a"><button data-a="gren" data-i="${g.id}">تعديل</button><button data-a="gdel" data-i="${g.id}">✕</button></div></div>`).join('')||'<p class="mut">لا توجد مجموعات</p>')+'</div>'}
