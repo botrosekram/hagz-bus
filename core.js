@@ -103,9 +103,13 @@ function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.stat
  const n=Math.min(bs.length,cap),all=bs.map(row);
  return (cap===Infinity?'':`<div class="sh">✅ المقاعد المؤكدة (${n} من ${cap}) - بالأسبق في الحجز (بالثانية)</div>`)+all.slice(0,n).join('')
   +(bs.length>n?`<div class="sh wt">⏳ قائمة الاحتياطي (${bs.length-n}) - بتتأكد تلقائي لو حد اعتذر</div>`+all.slice(n).join(''):'')}
-function sumHtml(c,conf){const oth=conf.filter(x=>!x.stop_id);
- return P(c).map((p,i)=>{const l=conf.filter(x=>x.stop_id===p.id);return `<details ${l.length?'open':''}><summary>${i+1}. ${esc(p.name)} - ${l.length} راكب</summary>${l.map(x=>`<div>${esc(x.name)} ← ${esc(x.drop_name||'—')}${notes[x.id]?' - 📝 '+esc(notes[x.id]):''}</div>`).join('')||'<div class="mut">لا أحد</div>'}</details>`}).join('')
- +(oth.length?`<details open><summary>📍 أماكن أخرى (بالوصف) - ${oth.length} راكب</summary>${oth.map(x=>`<div>${esc(x.name)} - ${esc(x.pickup_text||'')} ← ${esc(x.drop_name||'—')}${notes[x.id]?' - 📝 '+esc(notes[x.id]):''}</div>`).join('')}</details>`:'')}
+function sumHtml(c,conf){const going=c.status==='going',oth=conf.filter(x=>!x.stop_id);
+ const row=x=>`<div class="pr"><b>${esc(x.name)}</b><span>← ${esc(x.drop_name||'—')}</span>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`;
+ const stn=P(c).map((p,i)=>{const l=conf.filter(x=>x.stop_id===p.id),cur=going&&c.cur===p.ord,passed=(going||c.status==='done')&&c.cur>p.ord;
+  if(going&&!l.length&&!cur)return '';
+  return `<div class="stn${cur?' cur':''}${passed?' done':''}${l.length?'':' empty'}"><div class="sth"><span class="sno">${i+1}</span><span class="snm">${esc(p.name)}</span>${cur?'<span class="here">🚌 هنا</span>':''}<span class="scn">${l.length} راكب</span></div>${l.length?l.map(row).join(''):'<div class="pr mut">لا أحد</div>'}</div>`}).join('');
+ const oh=oth.length?`<div class="stn"><div class="sth"><span class="sno">📍</span><span class="snm">أماكن أخرى (بالوصف)</span><span class="scn">${oth.length} راكب</span></div>${oth.map(x=>`<div class="pr"><b>${esc(x.name)}</b><span>${esc(x.pickup_text||'')} ← ${esc(x.drop_name||'—')}</span>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`).join('')}</div>`:'';
+ return (stn+oh)||'<p class="mut">لسه مفيش محطات.</p>'}
 const notFound=()=>`<div class="card" style="text-align:center;margin-top:40px"><h2>الرابط ده مش موجود</h2><p class="mut">الرابط غير صحيح أو اتحذف أو اتغيّر. اطلب رابط جديد من المسؤول.</p></div>`;
 
 
