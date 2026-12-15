@@ -70,7 +70,7 @@ async function load(){if(!sb)return;const r=R();
  else{CARS=[];B=[];GR=[];ST=[]}
  const nc=role&&curCar();notes={};
  if(nc){const n=await sb.rpc('staff_notes',{pw:PW,p_car:nc.id});if(n.error){logout();return}n.data.forEach(x=>notes[x.booking_id]=x.note)}
- VIS=[];if(nc&&tabNow()==='riders'){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
+ VIS=[];if(nc&&tabNow()==='riders'&&(role==='admin'||nc.drivers_see_names)){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
  const old=prev,conf=confIds();loaded=true;await loadChat();
  try{const pt=(APP!=='admin'&&r[0]==='car')?r[1]:null;if(pt&&CARS[0]&&subscribePush.k!==pt&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem('notif')==='1'){subscribePush.k=pt;subscribePush()}}catch(e){}
  if(document.hidden)badge(unreadN);
@@ -202,7 +202,7 @@ function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
 function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
  return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small></div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
- return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>قائمة الحجز</b>${rowsHtml(c,bs,true)}</div><div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf)}</div>`+visHtml()}
+ return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>قائمة الحجز</b>${rowsHtml(c,bs,true)}</div><div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf)}</div>`+(role==='admin'||c.drivers_see_names?visHtml():'')}
 
 /* المحطات (لكل عربة محطاتها) - الفورم بتتبني مرة واحدة والقوايم بتتحدث */
 const stopsSkeleton=()=>`<div id="sl"></div><div class="card"><b>إضافة محطة</b>

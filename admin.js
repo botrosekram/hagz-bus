@@ -20,6 +20,7 @@ function updHome(){const cnf=c=>Math.min(carB(c).length,capOf(c)),wt=c=>Math.max
 function updGroups(){$('gl').innerHTML='<div class="card"><b>المجموعات (الأقسام)</b>'+(GR.map(g=>`<div class="row"><div class="t">${esc(g.name)}<small>${CARS.filter(c=>c.group_id===g.id).length} عربة</small></div><div class="a"><button data-a="gren" data-i="${g.id}">تعديل</button><button data-a="gdel" data-i="${g.id}">✕</button></div></div>`).join('')||'<p class="mut">لا توجد مجموعات</p>')+'</div>'}
 function tabLink(c){return `<div class="card"><b>رابط الركاب</b><div class="lk"><input readonly value="${esc(pLink(c.token))}" aria-label="رابط الركاب"><button data-a="copyp" data-i="${c.id}">نسخ</button></div></div>
  <div class="card"><b>رابط السائق</b><div class="lk"><input readonly value="${esc(dLink(c.token))}" aria-label="رابط السائق"><button data-a="copyd" data-i="${c.id}">نسخ</button></div><p class="mut sm" style="margin-bottom:0">السائق بيفتح الرابط ده ويكتب باسورد العربة (بتحدده من تبويب إعدادات).</p></div>
+ <div class="card"><b>🧾 الأسماء المسجلة بالرابط</b><p style="margin:8px 0">${c.drivers_see_names?'✅ السائق شايف القايمة وبيقدر يحذف منها.':'🔒 مخفية عن السائق. إنت بس اللي بتشوفها (في تبويب الركاب).'}</p><button data-a="vtoggle" data-i="${c.id}">${c.drivers_see_names?'إخفاءها عن السائق':'إظهارها للسائق'}</button></div>
  <div class="card danger"><b>منطقة الخطر (للمسؤول فقط)</b><button data-a="regen" style="width:100%;margin-top:8px">🔄 تغيير الروابط (القديمة بتبطل)</button><button class="red" data-a="delcar" style="width:100%;margin-top:8px">حذف العربة نهائيًا</button></div>`}
 function render(){const r=R(),a=$('app');a.className='w'+(role?' wide':'');
  if(!sb){a.innerHTML='<div class="card">الصفحة لسه مش متوصلة بقاعدة البيانات. عدّل ملف config.js.</div>';setNav(null);return}
@@ -41,6 +42,7 @@ $('app').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='pw'){const b=$('app').
 async function pageAct(a,b,i,car){
  switch(a){
  case 'alogin':{await loginAdmin($('pw').value);break}
+ case 'vtoggle':{const c=CARS.find(y=>y.id===i);if(c)await rpc('staff_set_names_visible',{pw:PW,p_car:i,p_on:!c.drivers_see_names},c.drivers_see_names?'اتخفت عن السائق':'اتظهرت للسائق');break}
  case 'opencar':go('car/'+i+'/control');break;
  case 'copyp':{const c=CARS.find(y=>y.id===i);if(c)copy(pLink(c.token),'تم نسخ رابط الركاب');break}
  case 'copyd':{const c=CARS.find(y=>y.id===i);if(c)copy(dLink(c.token),'تم نسخ رابط السائق');break}
