@@ -103,13 +103,16 @@ function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.stat
  const n=Math.min(bs.length,cap),all=bs.map(row);
  return (cap===Infinity?'':`<div class="sh">✅ المقاعد المؤكدة (${n} من ${cap}) - بالأسبق في الحجز (بالثانية)</div>`)+all.slice(0,n).join('')
   +(bs.length>n?`<div class="sh wt">⏳ قائمة الاحتياطي (${bs.length-n}) - بتتأكد تلقائي لو حد اعتذر</div>`+all.slice(n).join(''):'')}
-function sumHtml(c,conf){const going=c.status==='going',oth=conf.filter(x=>!x.stop_id);
- const row=x=>`<div class="pr"><b>${esc(x.name)}</b><span>← ${esc(x.drop_name||'—')}</span>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`;
+function sumHtml(c,conf,staff){const going=c.status==='going',oth=conf.filter(x=>!x.stop_id);
+ const act=x=>staff?`<span class="pa"><button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></span>`:'';
+ const row=x=>`<div class="pr"><b>${esc(x.name)}</b><span>← ${esc(x.drop_name||'—')}</span>${act(x)}${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`;
  const stn=P(c).map((p,i)=>{const l=conf.filter(x=>x.stop_id===p.id),cur=going&&c.cur===p.ord,passed=(going||c.status==='done')&&c.cur>p.ord;
   if(going&&!l.length&&!cur)return '';
   return `<div class="stn${cur?' cur':''}${passed?' done':''}${l.length?'':' empty'}"><div class="sth"><span class="sno">${i+1}</span><span class="snm">${esc(p.name)}</span>${cur?'<span class="here">🚌 هنا</span>':''}<span class="scn">${l.length} راكب</span></div>${l.length?l.map(row).join(''):'<div class="pr mut">لا أحد</div>'}</div>`}).join('');
- const oh=oth.length?`<div class="stn"><div class="sth"><span class="sno">📍</span><span class="snm">أماكن أخرى (بالوصف)</span><span class="scn">${oth.length} راكب</span></div>${oth.map(x=>`<div class="pr"><b>${esc(x.name)}</b><span>${esc(x.pickup_text||'')} ← ${esc(x.drop_name||'—')}</span>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`).join('')}</div>`:'';
+ const oh=oth.length?`<div class="stn"><div class="sth"><span class="sno">📍</span><span class="snm">أماكن أخرى (بالوصف)</span><span class="scn">${oth.length} راكب</span></div>${oth.map(x=>`<div class="pr"><b>${esc(x.name)}</b><span>${esc(x.pickup_text||'')} ← ${esc(x.drop_name||'—')}</span>${act(x)}${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`).join('')}</div>`:'';
  return (stn+oh)||'<p class="mut">لسه مفيش محطات.</p>'}
+function waitHtml(c,bs){const cap=capOf(c);if(bs.length<=cap)return '';
+ return `<div class="card"><b>⏳ قائمة الاحتياطي (${bs.length-cap})</b>`+bs.slice(cap).map((x,j)=>`<div class="row"><span class="no wt">${cap+j+1}</span><div class="t">${esc(x.name)}<small>احتياطي رقم ${j+1} - من ${x.stop_id?esc(nm(x.stop_id)):'📍 '+esc(x.pickup_text||'—')} إلى ${esc(x.drop_name||'—')}</small>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div><div class="a"><button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="up" data-i="${x.id}" aria-label="أعلى">↑</button><button data-a="dn" data-i="${x.id}" aria-label="أسفل">↓</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></div></div>`).join('')+'</div>'}
 const notFound=()=>`<div class="card" style="text-align:center;margin-top:40px"><h2>الرابط ده مش موجود</h2><p class="mut">الرابط غير صحيح أو اتحذف أو اتغيّر. اطلب رابط جديد من المسؤول.</p></div>`;
 
 
@@ -198,11 +201,11 @@ function ctlHtml(c){const s=c.status,PS=P(c);
  <button data-a="alert" ${s==='open'||s==='closed'?'':'disabled'}>📣 تنبيه الاستعداد للركاب</button>
  <button data-a="sched" ${s==='open'||s==='closed'?'':'disabled'}>⏳ تحديد موعد فتح الحجز</button></div>`}
 function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
- return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
+ return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${c.book_time?`<div class="mut sm">⏰ موعد فتح الحجز اليومي: ${t12(c.book_time)}</div>`:''}${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
 function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
  return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small></div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
- return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>قائمة الحجز</b>${rowsHtml(c,bs,true)}</div><div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf)}</div>`+(role==='admin'||c.drivers_see_names?visHtml():'')}
+ return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf,true)}</div>${waitHtml(c,bs)}`+(role==='admin'||c.drivers_see_names?visHtml():'')}
 
 /* المحطات (لكل عربة محطاتها) - الفورم بتتبني مرة واحدة والقوايم بتتحدث */
 const stopsSkeleton=()=>`<div id="sl"></div><div class="card"><b>إضافة محطة</b>
@@ -216,7 +219,9 @@ function updStops(c){const li=l=>l.map(s=>`<div class="row"><div class="t">${esc
  $('ak').onchange=()=>fillAfter(curCar())}
 
 /* إعدادات الرحلة (فورم داخل الصفحة) */
-function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},ob=isoToCairo(c&&c.book_at),bf=ob.t?from24(ob.t):{h:7,m:0,ap:'ص'};
+function bookDefaults(c){const today=isoToCairo(new Date().toISOString()).d,ob=isoToCairo(c&&c.book_at),base=(c&&c.book_time)||ob.t||'',f=base?from24(base):{h:7,m:0,ap:'ص'};
+ return{d:ob.d&&ob.d>=today?ob.d:(base?today:''),h:f.h,m:f.m,ap:f.ap||'ص'}}
+function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},bdf=bookDefaults(c);
  return [
   {k:'n',l:'اسم العربة / الرحلة',v:c?c.name:''},
   ...(drv?[]:[{k:'g',l:'المجموعة (القسم)',t:'sel',o:[['','بدون مجموعة'],...GR.map(g=>[g.id,g.name]),['new','+ مجموعة جديدة']],v:c&&c.group_id||''},
@@ -226,9 +231,9 @@ function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},o
   {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الكنيسة أو المكان)',t:'area',v:c&&c.details||''},
   {k:'h',l:'موعد انطلاق الرحلة - الساعة',t:'sel',o:HR,v:f.h},{k:'m',l:'الدقيقة',t:'sel',o:MN,v:f.m},
   {k:'a',l:'صباحًا / مساءً',t:'sel',o:[['','بدون موعد'],['ص','ص (صباحًا)'],['م','م (مساءً)']],v:f.ap},
-  {k:'bd',l:'⏳ فتح الحجز تلقائيًا - التاريخ (اتركه فاضي = الحجز مفتوح فورًا)',t:'date',v:ob.d},
-  {k:'bh',l:'ساعة فتح الحجز',t:'sel',o:HR,v:bf.h},{k:'bm',l:'الدقيقة',t:'sel',o:MN,v:bf.m},
-  {k:'ba',l:'صباحًا / مساءً',t:'sel',o:[['ص','ص (صباحًا)'],['م','م (مساءً)']],v:bf.ap||'ص'},
+  {k:'bd',l:'⏳ فتح الحجز تلقائيًا - التاريخ (الساعة بتتكرر كل يوم؛ اتركه فاضي = الحجز مفتوح فورًا)',t:'date',v:bdf.d},
+  {k:'bh',l:'ساعة فتح الحجز',t:'sel',o:HR,v:bdf.h},{k:'bm',l:'الدقيقة',t:'sel',o:MN,v:bdf.m},
+  {k:'ba',l:'صباحًا / مساءً',t:'sel',o:[['ص','ص (صباحًا)'],['م','م (مساءً)']],v:bdf.ap},
   {k:'w',l:c?'باسورد سائق جديد (اتركه فاضي للإبقاء على القديم)':'باسورد السائق (اتركه فاضي ويتولّد تلقائي)',t:'text',v:''}]}
 async function saveCar(v,c,drv){let g=v.g;if(!drv&&g==='new'){if((v.g2||'').trim().length<2)return toast('اكتب اسم المجموعة الجديدة');const r=await rpc('staff_add_group',{pw:PW,p_name:v.g2});if(!r)return;g=r.data}
  if(!v.n.trim())return toast('اكتب اسم العربة');
@@ -261,10 +266,10 @@ async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const 
  case 'openb':trip('open');break;
  case 'reset':confirm('تصفير '+car.name+' وبدء رحلة جديدة؟ هيتمسح كل الحجوزات والملاحظات')&&confirm('متأكد؟ مفيش رجوع')&&trip('reset');break;
  case 'alert':form('📣 تنبيه الاستعداد للركاب',[{k:'t',l:'نص التنبيه (بيوصل لكل ركاب العربة ويظهر في إطار مميز)',t:'area',v:car.alert_text||'الرحلة هتبدأ قريبًا - استعدوا'},{k:'x',l:'الإجراء',t:'sel',o:[['s','إرسال التنبيه للركاب'],['c','إلغاء التنبيه الحالي']],v:'s'}],v=>rpc('staff_alert',{pw:PW,p_car:cid,p_text:v.x==='c'?'':v.t},v.x==='c'?'تم إلغاء التنبيه':'تم إرسال التنبيه للركاب'));break;
- case 'sched':{const ob=isoToCairo(car.book_at),bf=ob.t?from24(ob.t):{h:7,m:0,ap:'ص'};form('تحديد موعد فتح الحجز - '+car.name,[
-  {k:'bd',l:'التاريخ',t:'date',v:ob.d||isoToCairo(new Date().toISOString()).d},{k:'bh',l:'الساعة',t:'sel',o:HR,v:bf.h},{k:'bm',l:'الدقيقة',t:'sel',o:MN,v:bf.m},{k:'ba',l:'صباحًا / مساءً',t:'sel',o:[['ص','ص (صباحًا)'],['م','م (مساءً)']],v:bf.ap||'ص'},
-  {k:'x',l:'الإجراء',t:'sel',o:[['s','حفظ الموعد - الحجز يفتح تلقائيًا فيه'],['c','إلغاء الجدولة - الحجز يفتح فورًا']],v:'s'}],
-  v=>{const off=v.x==='c'||!v.bd;rpc('staff_set_bookat',{pw:PW,p_car:cid,p_bookat:off?null:cairoToIso(v.bd,to24(v.bh,v.bm,v.ba))},off?'تم إلغاء الجدولة':'تم حفظ موعد فتح الحجز')});break}
+ case 'sched':{const bd=bookDefaults(car);form('تحديد موعد فتح الحجز - '+car.name,[
+  {k:'bd',l:'التاريخ',t:'date',v:bd.d||isoToCairo(new Date().toISOString()).d},{k:'bh',l:'الساعة',t:'sel',o:HR,v:bd.h},{k:'bm',l:'الدقيقة',t:'sel',o:MN,v:bd.m},{k:'ba',l:'صباحًا / مساءً',t:'sel',o:[['ص','ص (صباحًا)'],['م','م (مساءً)']],v:bd.ap},
+  {k:'x',l:'الإجراء',t:'sel',o:[['r','حفظ الموعد ويتكرر كل يوم في نفس الساعة'],['o','حفظ لليوم ده بس (من غير تغيير الموعد اليومي)'],['c','إلغاء الجدولة والتكرار']],v:'r'}],
+  v=>{const off=v.x==='c'||!v.bd;rpc('staff_set_bookat',{pw:PW,p_car:cid,p_bookat:off?null:cairoToIso(v.bd,to24(v.bh,v.bm,v.ba)),p_repeat:v.x!=='o'},off?'تم إلغاء الجدولة والتكرار':v.x==='o'?'تم حفظ الموعد لليوم ده بس':'تم حفظ الموعد وهيتكرر كل يوم')});break}
  case 'csend':await csend();break;
  case 'cdel':if(confirm('حذف الرسالة؟')){const r=await sb.rpc('chat_delete',{pw:PW,p_id:i});if(r.error)toast(r.error.message);else{CH=CH.filter(m=>m.id!==i);updChat()}}break;
  case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'»؟'+(v.booked?' وعنده حجز في العربة دي، هيتحذف معاه.':'')+' وهيقدر يسجّل من جديد.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم');break}

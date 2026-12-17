@@ -80,3 +80,5 @@ nav.bn a b{display:block;font-size:21px;line-height:1.25}nav.bn a.on{color:var(-
 .pr small{flex-basis:100%;color:var(--mut);font-size:14px}
 .stn.cur{border:3px solid var(--amb)}.stn.cur .sth{background:rgba(245,179,53,.25)}
 .stn.done{opacity:.5}.stn.empty{opacity:.6}.stn.empty .sth{background:transparent}
+
+.pa{margin-inline-start:auto;display:flex;gap:4px}.pa button{padding:3px 10px;font-size:13px}
