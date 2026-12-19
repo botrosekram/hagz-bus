@@ -206,7 +206,7 @@ function ctlHtml(c){const s=c.status,PS=P(c);
 function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
  return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${c.book_time?`<div class="mut sm">⏰ موعد فتح الحجز اليومي: ${t12(c.book_time)}</div>`:''}${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
 function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
- return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small>${PHV[v.id]?`<div class="cl">${callHtml(PHV[v.id])}</div>`:''}</div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
+ return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">كل اللي فتح رابط العربة دي وسجّل اسمه (الأسماء خاصة بالعربة دي بس). حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>${n-bk>0?'<button data-a="clrvis" style="margin:8px 0">🧹 مسح الأسماء اللي ماحجزتش</button>':''}`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small>${PHV[v.id]?`<div class="cl">${callHtml(PHV[v.id])}</div>`:''}</div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
  return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf,true)}</div>${waitHtml(c,bs)}`+(role==='admin'||c.drivers_see_names?visHtml():'')}
 
@@ -275,7 +275,8 @@ async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const 
   v=>{const off=v.x==='c'||!v.bd;rpc('staff_set_bookat',{pw:PW,p_car:cid,p_bookat:off?null:cairoToIso(v.bd,to24(v.bh,v.bm,v.ba)),p_repeat:v.x!=='o'},off?'تم إلغاء الجدولة والتكرار':v.x==='o'?'تم حفظ الموعد لليوم ده بس':'تم حفظ الموعد وهيتكرر كل يوم')});break}
  case 'csend':await csend();break;
  case 'cdel':if(confirm('حذف الرسالة؟')){const r=await sb.rpc('chat_delete',{pw:PW,p_id:i});if(r.error)toast(r.error.message);else{CH=CH.filter(m=>m.id!==i);updChat()}}break;
- case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'»؟'+(v.booked?' وعنده حجز في العربة دي، هيتحذف معاه.':'')+' وهيقدر يسجّل من جديد.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم');break}
+ case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'» من العربة دي بس؟'+(v.booked?' وعنده حجز فيها، هيتحذف معاه.':'')+' مفيش أي عربة تانية هتتأثر.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم من العربة دي');break}
+ case 'clrvis':{const k=VIS.filter(x=>!x.booked).length;if(k&&confirm('مسح '+k+' اسم ماحجزوش من العربة دي بس (وشات الأسماء دي في العربة دي كمان)؟ الحاجزين والعربات التانية مش هيتأثروا.'))rpc('staff_clear_visitors',{pw:PW,p_car:cid},'تم مسح الأسماء اللي ماحجزتش');break}
  case 'addp':passForm(null,cid);break;
  case 'edit':passForm(x,cid);break;
  case 'del':confirm('حذف '+x.name+'؟')&&rpc('staff_delete',{pw:PW,p_id:i},'تم الحذف');break;
