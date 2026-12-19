@@ -1,16 +1,20 @@
 /* passenger.js - صفحة الراكب */
 const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
-let PN=null,PH=null,visitK=null,visitT=0;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
+let PN=null,PH=null,visitK=null,visitT=0,PREF=null,prefK=null;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
 async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}
  PH=null;if(PN){try{const {data,error}=await sb.rpc('dev_phone',{p_dev:dev});PH=error?'':(data||'')}catch(e){PH=''}}}
 const PHMSG='الرقم لازم يكون من 10 لـ 15 رقم (مثلًا 01012345678 أو +201012345678)';
 function phClean(t){let s=String(t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[\s\u200e\u200f\u202a-\u202e\u00a0\-().]/g,'');if(!s)return '';if(s.slice(0,2)==='00')s='+'+s.slice(2);return /^\+?\d{10,15}$/.test(s)?s:false}   // false = رقم غلط، '' = فاضي
 async function savePhone(t){const p=phClean(t);if(p===false)return toast(PHMSG);const {data,error}=await sb.rpc('dev_set_phone',{p_dev:dev,p_phone:p});if(error)return toast(error.message);PH=data||'';render();toast(PH?'تم حفظ الرقم':'تم مسح الرقم')}
 
+function bkLabel(){const c=CARS[0],st=$('st'),dr=$('dr'),b=$('bk');if(!c||!st||!dr||!b)return;const sn=(P(c).find(x=>String(x.id)===st.value)||{}).name,dn=dr.value==='other'?(($('dro')||{}).value||'').trim():dr.value;b.textContent=sn&&dn?'احجز: '+sn+' ← '+dn:'احجز'}
 function fillSel(c){const k=JSON.stringify(ST.filter(s=>s.car_id===c.id));if(fillSel.k===k||!$('st'))return;fillSel.k=k;const s=$('st').value,d=$('dr').value;
  $('st').innerHTML='<option value="">اختر محطة الركوب</option>'+P(c).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')+'<option value="other">أخرى (اكتب وصف مكانك)</option>';
  $('dr').innerHTML='<option value="">اختر محطة النزول</option>'+D(c).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')+'<option value="other">أخرى (اكتب اسم المحطة)</option>';
  if(s)$('st').value=s;if(d)$('dr').value=d;
+ let pa=false;if(!s&&PREF&&PREF.s&&P(c).some(x=>x.id==PREF.s)){$('st').value=String(PREF.s);pa=true}
+ if(!d&&PREF&&PREF.d){if(D(c).some(x=>x.name===PREF.d))$('dr').value=PREF.d;else{$('dr').value='other';$('dro').hidden=false;$('dro').value=PREF.d}pa=true}
+ if($('prefnote'))$('prefnote').hidden=!pa;bkLabel()
  if(!P(c).length)$('st').value='other';if(!D(c).length)$('dr').value='other';
  $('pko').hidden=$('st').value!=='other';$('dro').hidden=$('dr').value!=='other'}
 function render(){const r=R(),a=$('app');
@@ -22,6 +26,7 @@ function render(){const r=R(),a=$('app');
  if(!loaded){if(render.k!=='ld'){render.k='ld';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
  const c=CARS[0];if(!c){render.k='nf';try{localStorage.removeItem('lastCar')}catch(e){}a.innerHTML=notFound();setNav(null);return}
  try{localStorage.setItem('lastCar',r[1])}catch(e){}
+ if(PN&&prefK!==r[1]){prefK=r[1];Promise.resolve(sb.rpc('my_pref',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&!x.error&&x.data){PREF=x.data;fillSel.k='';if(CARS[0]&&(R()[2]||'book')==='book')fillSel(CARS[0])}},()=>{})}
  if(PN&&(visitK!==r[1]||Date.now()-visitT>60000)){visitK=r[1];visitT=Date.now();Promise.resolve(sb.rpc('visit',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&x.error)console.warn('visit',x.error.message)},()=>{})}   // بيتكرر كل دقيقة وعند الرجوع للتطبيق، عشان الاسم يفضل ظاهر عند المسؤول
  const tab=TABS.some(t=>t[0]===r[2])?r[2]:'book',key=r[1]+'|'+tab;
  if(render.k!==key){render.k=key;mount(tab);window.scrollTo(0,0)}
@@ -33,8 +38,9 @@ function mount(tab){const a=$('app'),hd='<div id="hd"></div>';
  <input id="pko" placeholder="اكتب وصف مكانك (الشارع - العمارة - علامة مميزة)" hidden style="margin-top:8px">
  <label for="dr">هتنزل فين؟</label><select id="dr"></select>
  <input id="dro" placeholder="اكتب اسم محطة النزول" hidden style="margin-top:8px">
- <button class="go" data-a="book" id="bk" style="width:100%;margin-top:14px;padding:13px">احجز</button></div>`;
-  $('st').onchange=()=>{$('pko').hidden=$('st').value!=='other'};$('dr').onchange=()=>{$('dro').hidden=$('dr').value!=='other'}}
+ <p class="mut sm" id="prefnote" hidden style="margin:10px 0 0">✅ محطاتك المحفوظة اتحطت تلقائي، وتقدر تغيّرها في أي وقت.</p>
+  <button class="go" data-a="book" id="bk" style="width:100%;margin-top:14px;padding:13px">احجز</button></div>`;
+  $('st').onchange=()=>{$('pko').hidden=$('st').value!=='other';bkLabel()};$('dr').onchange=()=>{$('dro').hidden=$('dr').value!=='other';bkLabel()};$('dro').oninput=bkLabel}
  else if(tab==='list')a.innerHTML=hd+'<div class="card"><b>قائمة الحجز</b><div id="list"></div></div>';
  else if(tab==='chat')a.innerHTML=hd+chatSkeleton();
  else if(tab==='settings')a.innerHTML=hd+'<div id="stt"></div>';
@@ -55,7 +61,7 @@ function settingsHtml(){const has=typeof Notification!=='undefined',on=has&&Noti
 function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book'||(c.status!=='open'&&c.status!=='going')||c.book_closed)return;
  const rem=c.book_at?Date.parse(c.book_at)-(Date.now()+skew):0;
  if(rem>0){const t='⏳ '+cdText(rem);if(b.textContent!==t)b.textContent=t;b.disabled=true}
- else{if(b.disabled||b.textContent!=='احجز'){b.disabled=false;b.textContent='احجز'}}}
+ else{if(b.disabled||!/^احجز/.test(b.textContent)){b.disabled=false;bkLabel()}}}
 function upd(tab,c){const bs=carB(c),conf=bs.slice(0,capOf(c)),g=grp(c);
  $('hd').innerHTML=`<div class="hello">أهلًا يا <b>${esc(PN)}</b> 👋</div><div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${(tab==='book'||tab==='list')?banHtml(c)+`<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`:''}`;
  if(tab==='book'){fillSel(c);const open=(c.status==='open'||c.status==='going')&&!c.book_closed;$('fm').hidden=!open;
@@ -77,7 +83,7 @@ async function doBook(){const c=CARS[0];if(!c||!PN)return;if((c.status!=='open'&
  let res=null,err=null;
  for(let k=0;k<8;k++){const x=await sb.rpc('book',args);if(!x.error){res=x;break}err=x.error;if(/لسه مفتحش/.test(err.message))await new Promise(z=>setTimeout(z,250));else break}   // لو وصلت قبل السيرفر بأجزاء من الثانية: يعيد المحاولة
  if(!res){toast(err.message);return}
- mine[res.data.id]={s:res.data.secret,n:''};saveMine();loadChat.me=0;$('pko').value='';$('dro').value='';
+ mine[res.data.id]={s:res.data.secret,n:''};saveMine();loadChat.me=0;PREF={s:sv==='other'?(PREF&&PREF.s):+sv,d:drop};$('pko').value='';
  await load();
  const cc=CARS[0]||c,pos=carB(cc).findIndex(x=>x.id===res.data.id)+1,cp=capOf(cc);
  LAST={car:cc.id,name:PN,pos:pos<=cp?'رقمك '+pos+' (مؤكد)':'احتياطي رقم '+(pos-cp),time:bt(res.data.created_at,'ms')};render();toast(pos<=cp?`تم حجزك، رقمك ${pos}`:`العربة مكتملة، انت احتياطي رقم ${pos-cp}`)}
