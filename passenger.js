@@ -1,6 +1,6 @@
 /* passenger.js - صفحة الراكب */
 const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
-let PN=null,PH=null,visitK=null;   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
+let PN=null,PH=null,visitK=null,visitT=0;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
 async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}
  PH=null;if(PN){try{const {data,error}=await sb.rpc('dev_phone',{p_dev:dev});PH=error?'':(data||'')}catch(e){PH=''}}}
 const PHMSG='الرقم لازم يكون من 10 لـ 15 رقم (مثلًا 01012345678 أو +201012345678)';
@@ -22,7 +22,7 @@ function render(){const r=R(),a=$('app');
  if(!loaded){if(render.k!=='ld'){render.k='ld';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
  const c=CARS[0];if(!c){render.k='nf';try{localStorage.removeItem('lastCar')}catch(e){}a.innerHTML=notFound();setNav(null);return}
  try{localStorage.setItem('lastCar',r[1])}catch(e){}
- if(PN&&visitK!==r[1]){visitK=r[1];sb.rpc('visit',{p_token:r[1],p_dev:dev})}
+ if(PN&&(visitK!==r[1]||Date.now()-visitT>60000)){visitK=r[1];visitT=Date.now();Promise.resolve(sb.rpc('visit',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&x.error)console.warn('visit',x.error.message)},()=>{})}   // بيتكرر كل دقيقة وعند الرجوع للتطبيق، عشان الاسم يفضل ظاهر عند المسؤول
  const tab=TABS.some(t=>t[0]===r[2])?r[2]:'book',key=r[1]+'|'+tab;
  if(render.k!==key){render.k=key;mount(tab);window.scrollTo(0,0)}
  upd(tab,c);setNav(TABS.map(t=>({h:`#/car/${r[1]}/${t[0]}`,i:t[1],l:t[2],b:t[0]==='chat'?unreadN:0,on:t[0]===tab})))}
@@ -87,7 +87,7 @@ async function pageAct(a){
  if(a==='regname'){const n=($('gn').value||'').trim();if(n.length<2)return toast('اكتب اسمك (حرفين على الأقل)');const ph=phClean(($('gp')||{}).value);if(ph===false)return toast(PHMSG);const {data,error}=await sb.rpc('dev_register',{p_dev:dev,p_name:n,p_token:(R()[0]==='car'?R()[1]:null)});if(error)return toast(error.message);PH='';if(ph&&data){const r=await sb.rpc('dev_set_phone',{p_dev:dev,p_phone:ph});if(r.error)toast(r.error.message);else PH=r.data||''}PN=data||'';loadChat.me=0;render();return}
  if(a==='setph'){form('رقم التليفون',[{k:'p',l:'رقمك (اختياري - بيظهر للسائق والمسؤول بس)',t:'tel',v:PH||''}],v=>savePhone(v.p));return}
  if(a==='delph'){if(confirm('مسح رقمك؟'))savePhone('');return}
- if(a==='rename'){form('تغيير الاسم',[{k:'n',l:'اسمك الجديد (بيتثبت بعد أول حجز أو رسالة)',v:PN}],async v=>{const {data,error}=await sb.rpc('dev_rename',{p_dev:dev,p_name:v.n});if(error)return toast(error.message);PN=data;loadChat.me=0;render();toast('تم تغيير الاسم')});return}
+ if(a==='rename'){form('تغيير الاسم',[{k:'n',l:'اسمك الجديد (بيتثبت بعد أول حجز أو رسالة)',v:PN}],async v=>{const {data,error}=await sb.rpc('dev_rename',{p_dev:dev,p_name:v.n});if(error){const m=error.message||'';return /اتثبت/.test(m)?alert(m+'\n\nلو عايز تغيّر اسمك: اطلب من المسؤول يحذف اسمك من العربة، وبعدها سجّل اسمك الجديد.'):toast(m)}PN=data;loadChat.me=0;render();toast('تم تغيير الاسم')});return}
  if(a==='openlink'){const m=(($('lk')||{}).value||'').match(/[0-9a-f]{24}/i);if(!m)return toast('الرابط أو الكود غير صحيح');return go('car/'+m[0].toLowerCase())}
  if(a==='book')return doBook();if(a==='bresx'){LAST=null;render()}}
 $('app').addEventListener&&$('app').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='gn'||e.target.id==='gp')){e.preventDefault();pageAct('regname')}});
