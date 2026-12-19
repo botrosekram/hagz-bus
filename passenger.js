@@ -1,7 +1,12 @@
 /* passenger.js - صفحة الراكب */
 const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
-let PN=null,visitK=null;   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
-async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}}
+let PN=null,PH=null,visitK=null;   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
+async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}
+ PH=null;if(PN){try{const {data,error}=await sb.rpc('dev_phone',{p_dev:dev});PH=error?'':(data||'')}catch(e){PH=''}}}
+const PHMSG='الرقم لازم يكون من 10 لـ 15 رقم (مثلًا 01012345678 أو +201012345678)';
+function phClean(t){let s=String(t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[\s\u200e\u200f\u202a-\u202e\u00a0\-().]/g,'');if(!s)return '';if(s.slice(0,2)==='00')s='+'+s.slice(2);return /^\+?\d{10,15}$/.test(s)?s:false}   // false = رقم غلط، '' = فاضي
+async function savePhone(t){const p=phClean(t);if(p===false)return toast(PHMSG);const {data,error}=await sb.rpc('dev_set_phone',{p_dev:dev,p_phone:p});if(error)return toast(error.message);PH=data||'';render();toast(PH?'تم حفظ الرقم':'تم مسح الرقم')}
+
 function fillSel(c){const k=JSON.stringify(ST.filter(s=>s.car_id===c.id));if(fillSel.k===k||!$('st'))return;fillSel.k=k;const s=$('st').value,d=$('dr').value;
  $('st').innerHTML='<option value="">اختر محطة الركوب</option>'+P(c).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')+'<option value="other">أخرى (اكتب وصف مكانك)</option>';
  $('dr').innerHTML='<option value="">اختر محطة النزول</option>'+D(c).map(x=>`<option value="${esc(x.name)}">${esc(x.name)}</option>`).join('')+'<option value="other">أخرى (اكتب اسم المحطة)</option>';
@@ -11,7 +16,7 @@ function fillSel(c){const k=JSON.stringify(ST.filter(s=>s.car_id===c.id));if(fil
 function render(){const r=R(),a=$('app');
  if(!sb){a.innerHTML='<div class="card">الصفحة لسه مش متوصلة بقاعدة البيانات. عدّل ملف config.js.</div>';setNav(null);return}
  if(PN===null){if(render.k!=='ld0'){render.k='ld0';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
- if(!PN){if(render.k!=='gate'){render.k='gate';a.innerHTML='<div class="card" style="max-width:420px;margin:30px auto;text-align:center"><h1>👋 أهلًا بيك</h1><p class="mut">اكتب اسمك مرة واحدة. هيتسجل في الحجز والشات تلقائي ومش هتكتبه تاني.</p><input id="gn" maxlength="30" placeholder="اسمك" autocomplete="off"><button class="go" data-a="regname" style="width:100%;margin-top:12px;padding:13px">متابعة</button><p class="mut sm">الاسم بيتثبت بعد أول حجز أو رسالة.</p></div>'}setNav(null);return}
+ if(!PN){if(render.k!=='gate'){render.k='gate';a.innerHTML='<div class="card" style="max-width:420px;margin:30px auto;text-align:center"><h1>👋 أهلًا بيك</h1><p class="mut">اكتب اسمك مرة واحدة. هيتسجل في الحجز والشات تلقائي ومش هتكتبه تاني.</p><input id="gn" maxlength="30" placeholder="اسمك" autocomplete="off"><input id="gp" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="رقم تليفونك (اختياري)" autocomplete="tel" style="margin-top:8px"><p class="mut sm" style="margin:6px 0 0">الرقم اختياري، وبيظهر للسائق والمسؤول بس.</p><button class="go" data-a="regname" style="width:100%;margin-top:12px;padding:13px">متابعة</button><p class="mut sm">الاسم بيتثبت بعد أول حجز أو رسالة.</p></div>'}setNav(null);return}
  if(r[0]!=='car'||!r[1]){let lc=null;try{lc=localStorage.getItem('lastCar')}catch(e){}if(lc&&!r.length){go('car/'+lc);return}
   if(render.k!=='home'){render.k='home';a.innerHTML='<div class="card" style="text-align:center;margin-top:40px"><h1>🚐 حجز العربة</h1><p class="mut">للحجز، ادخل من الرابط اللي بعتهولك السائق أو المسؤول، أو الصق الرابط (أو الكود) هنا:</p><input id="lk" placeholder="الصق رابط العربة هنا" style="direction:ltr" autocomplete="off"><button class="go" data-a="openlink" style="width:100%;margin-top:10px">فتح العربة</button></div>'}setNav(null);return}
  if(!loaded){if(render.k!=='ld'){render.k='ld';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
@@ -43,7 +48,8 @@ function cdText(rem){const s=Math.ceil(rem/1000);
  if(s>=60)return 'يفتح بعد '+Math.floor(s/60)+' دقيقة و '+(s%60)+' ثانية';
  return 'يفتح بعد '+s+' ثانية'}
 function settingsHtml(){const has=typeof Notification!=='undefined',on=has&&Notification.permission==='granted'&&lsGet('notif')==='1',den=has&&Notification.permission==='denied',inst=standalone();
- return `<div class="card"><b>👤 اسمك</b><p style="margin:8px 0">${esc(PN)}</p><button data-a="rename">تغيير الاسم</button><p class="mut sm" style="margin-bottom:0">بيتثبت بعد أول حجز أو رسالة.</p></div>
+ return `<div class="card"><b>📞 رقم تليفونك (اختياري)</b><p style="margin:8px 0">${PH===null?'…':PH?`<span dir="ltr">${esc(PH)}</span>`:'مفيش رقم متسجّل.'}</p><button data-a="setph">${PH?'تعديل الرقم':'إضافة رقم'}</button>${PH?' <button data-a="delph">مسح الرقم</button>':''}<p class="mut sm" style="margin-bottom:0">الرقم بيظهر للسائق والمسؤول بس، ومش بيظهر لباقي الركاب.</p></div>
+ <div class="card"><b>👤 اسمك</b><p style="margin:8px 0">${esc(PN)}</p><button data-a="rename">تغيير الاسم</button><p class="mut sm" style="margin-bottom:0">بيتثبت بعد أول حجز أو رسالة.</p></div>
  <div class="card"><b>🔔 الإشعارات</b><p style="margin:8px 0">${!has?'المتصفح ده مش بيدعم الإشعارات.':on?'✅ شغّالة. هتوصلك إشعارات الرحلة والشات.':den?'⛔ ممنوعة. فعّلها من إعدادات المتصفح أو الموبايل للموقع.':'مش مفعّلة.'}</p>${has&&!on&&!den?'<button class="go" data-a="ntf">تفعيل الإشعارات</button>':''}</div>
  <div class="card"><b>📲 تثبيت التطبيق</b><p style="margin:8px 0">${inst?'✅ التطبيق مثبّت على موبايلك.':'ثبّت التطبيق عشان يفتح مباشرة من الشاشة الرئيسية.'}</p>${inst?'':'<button class="go" data-a="inst">تثبيت التطبيق</button>'}</div>`}
 function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book'||(c.status!=='open'&&c.status!=='going')||c.book_closed)return;
@@ -78,10 +84,12 @@ async function doBook(){const c=CARS[0];if(!c||!PN)return;if((c.status!=='open'&
 async function pageAct(a){
  if(a==='inst'){await doInstall();render();return}
  if(a==='ntf'){await doNotif();return}
- if(a==='regname'){const n=($('gn').value||'').trim();if(n.length<2)return toast('اكتب اسمك (حرفين على الأقل)');const {data,error}=await sb.rpc('dev_register',{p_dev:dev,p_name:n});if(error)return toast(error.message);PN=data||'';loadChat.me=0;render();return}
+ if(a==='regname'){const n=($('gn').value||'').trim();if(n.length<2)return toast('اكتب اسمك (حرفين على الأقل)');const ph=phClean(($('gp')||{}).value);if(ph===false)return toast(PHMSG);const {data,error}=await sb.rpc('dev_register',{p_dev:dev,p_name:n});if(error)return toast(error.message);PH='';if(ph&&data){const r=await sb.rpc('dev_set_phone',{p_dev:dev,p_phone:ph});if(r.error)toast(r.error.message);else PH=r.data||''}PN=data||'';loadChat.me=0;render();return}
+ if(a==='setph'){form('رقم التليفون',[{k:'p',l:'رقمك (اختياري - بيظهر للسائق والمسؤول بس)',t:'tel',v:PH||''}],v=>savePhone(v.p));return}
+ if(a==='delph'){if(confirm('مسح رقمك؟'))savePhone('');return}
  if(a==='rename'){form('تغيير الاسم',[{k:'n',l:'اسمك الجديد (بيتثبت بعد أول حجز أو رسالة)',v:PN}],async v=>{const {data,error}=await sb.rpc('dev_rename',{p_dev:dev,p_name:v.n});if(error)return toast(error.message);PN=data;loadChat.me=0;render();toast('تم تغيير الاسم')});return}
  if(a==='openlink'){const m=(($('lk')||{}).value||'').match(/[0-9a-f]{24}/i);if(!m)return toast('الرابط أو الكود غير صحيح');return go('car/'+m[0].toLowerCase())}
  if(a==='book')return doBook();if(a==='bresx'){LAST=null;render()}}
-$('app').addEventListener&&$('app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='gn'){e.preventDefault();pageAct('regname')}});
+$('app').addEventListener&&$('app').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='gn'||e.target.id==='gp')){e.preventDefault();pageAct('regname')}});
 setInterval(tickBtn,250);
 start();

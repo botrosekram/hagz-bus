@@ -3,7 +3,7 @@ const APP=document.documentElement.dataset.app||'passenger';
 if(typeof document.addEventListener==='function')document.addEventListener('submit',e=>{if(!e.target||e.target.id!=='dform')e.preventDefault()});
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sb=(typeof SUPABASE_URL!=='undefined'&&SUPABASE_URL)?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
-let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false,VIS=[];
+let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false,VIS=[],PHB={},PHV={};
 const tabNow=()=>{const r=R();return APP==='admin'?(r[0]==='car'?r[2]:null):r[2]};
 try{mine=JSON.parse(localStorage.getItem('mine2')||'{}')}catch(e){}
 const saveMine=()=>{try{localStorage.setItem('mine2',JSON.stringify(mine))}catch(e){}};
@@ -71,6 +71,7 @@ async function load(){if(!sb)return;const r=R();
  const nc=role&&curCar();notes={};
  if(nc){const n=await sb.rpc('staff_notes',{pw:PW,p_car:nc.id});if(n.error){logout();return}n.data.forEach(x=>notes[x.booking_id]=x.note)}
  VIS=[];if(nc&&tabNow()==='riders'&&(role==='admin'||nc.drivers_see_names)){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
+ PHB={};PHV={};if(nc&&tabNow()==='riders'){const p=await sb.rpc('staff_phones',{pw:PW,p_car:nc.id});if(!p.error&&p.data){PHB=p.data.b||{};PHV=p.data.v||{}}}   // أرقام الركاب: للسائق والمسؤول بس
  const old=prev,conf=confIds();loaded=true;await loadChat();
  try{const pt=(APP!=='admin'&&r[0]==='car')?r[1]:null;if(pt&&CARS[0]&&subscribePush.k!==pt&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem('notif')==='1'){subscribePush.k=pt;subscribePush()}}catch(e){}
  if(document.hidden)badge(unreadN);
@@ -92,10 +93,12 @@ function metroHtml(c,conf){const going=c.status==='going'||c.status==='done',PS=
  return al+'<ol class="m">'+PS.map((s,i)=>{const k=conf.filter(x=>x.stop_id===s.id).length,cl=c.status==='done'||(going&&c.cur>s.ord)?'p':(going&&c.cur===s.ord?'c':'');
   return `<li class="${cl}"><span class="dot">${i+1}</span><div class="nm"><span>${cl==='c'?'<b>'+esc(s.name)+'</b>':esc(s.name)}</span>${k?`<span class="chip">${k} صعود</span>`:''}</div></li>`}).join('')+'</ol>'+(o?`<p class="mut sm">+ ${o} راكب بأماكن ركوب مكتوبة بالوصف (شوف القايمة)</p>`:'')}
 function cntHtml(c,conf,w){return c.capacity==null?`<div class="cnt"><div><b>${conf.length}</b>عدد الحاجزين (غير محدود)</div></div>`:`<div class="cnt"><div><b>${conf.length}</b>مؤكد من ${c.capacity}</div><div><b>${w}</b>احتياطي</div><div><b>${Math.max(0,c.capacity-conf.length)}</b>مقاعد فاضية</div></div>`}
+const phTel=p=>String(p||'').replace(/[^\d+]/g,''),phWa=p=>{const d=phTel(p).replace(/\D/g,'');return /^01\d{9}$/.test(phTel(p))?'20'+d.slice(1):(phTel(p)[0]==='+'?d:'')};
+const callHtml=p=>p?`<a class="call" href="tel:${esc(phTel(p))}" aria-label="اتصال">📞 اتصال</a>`+(phWa(p)?`<a class="call wa" href="https://wa.me/${esc(phWa(p))}" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>`:''):'';
 function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.status==='going')&&!c.book_closed;
  const row=(x,i)=>{const m=x.id in mine;
   const nt=staff&&notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:(m&&mine[x.id].n?'<small>📝 ملاحظتك اتبعتت للسائق</small>':'');
-  const act=(staff?`<button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="up" data-i="${x.id}" aria-label="أعلى">↑</button><button data-a="dn" data-i="${x.id}" aria-label="أسفل">↓</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button>`:'')
+  const act=(staff?`${callHtml(PHB[x.id])}<button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="up" data-i="${x.id}" aria-label="أعلى">↑</button><button data-a="dn" data-i="${x.id}" aria-label="أسفل">↓</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button>`:'')
    +(m&&open&&!staff?`<button data-a="note" data-i="${x.id}" aria-label="ملاحظة">✏️</button><button data-a="cancel" data-i="${x.id}">إلغاء</button>`:'');
   const from=x.stop_id?esc(nm(x.stop_id)):'📍 '+esc(x.pickup_text||'—');
   return `<div class="row"><span class="no ${i<cap?'':'wt'}">${i+1}</span><div class="t">${esc(x.name)}${m?' (أنت)':''}<small>${i<cap?(cap===Infinity?'محجوز':'مؤكد'):'احتياطي رقم '+(i-cap+1)} - من ${from} إلى ${esc(x.drop_name||'—')}</small>${x.created_at?`<small>🕒 وقت الحجز: ${bt(x.created_at,'ms')}</small>`:''}${nt}</div><div class="a">${act}</div></div>`};
@@ -104,7 +107,7 @@ function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.stat
  return (cap===Infinity?'':`<div class="sh">✅ المقاعد المؤكدة (${n} من ${cap}) - بالأسبق في الحجز (بالثانية)</div>`)+all.slice(0,n).join('')
   +(bs.length>n?`<div class="sh wt">⏳ قائمة الاحتياطي (${bs.length-n}) - بتتأكد تلقائي لو حد اعتذر</div>`+all.slice(n).join(''):'')}
 function sumHtml(c,conf,staff){const going=c.status==='going',oth=conf.filter(x=>!x.stop_id);
- const act=x=>staff?`<span class="pa"><button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></span>`:'';
+ const act=x=>staff?`<span class="pa">${callHtml(PHB[x.id])}<button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></span>`:'';
  const row=x=>`<div class="pr"><b>${esc(x.name)}</b><span>← ${esc(x.drop_name||'—')}</span>${act(x)}${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`;
  const stn=P(c).map((p,i)=>{const l=conf.filter(x=>x.stop_id===p.id),cur=going&&c.cur===p.ord,passed=(going||c.status==='done')&&c.cur>p.ord;
   if(going&&!l.length&&!cur)return '';
@@ -112,7 +115,7 @@ function sumHtml(c,conf,staff){const going=c.status==='going',oth=conf.filter(x=
  const oh=oth.length?`<div class="stn"><div class="sth"><span class="sno">📍</span><span class="snm">أماكن أخرى (بالوصف)</span><span class="scn">${oth.length} راكب</span></div>${oth.map(x=>`<div class="pr"><b>${esc(x.name)}</b><span>${esc(x.pickup_text||'')} ← ${esc(x.drop_name||'—')}</span>${act(x)}${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`).join('')}</div>`:'';
  return (stn+oh)||'<p class="mut">لسه مفيش محطات.</p>'}
 function waitHtml(c,bs){const cap=capOf(c);if(bs.length<=cap)return '';
- return `<div class="card"><b>⏳ قائمة الاحتياطي (${bs.length-cap})</b>`+bs.slice(cap).map((x,j)=>`<div class="row"><span class="no wt">${cap+j+1}</span><div class="t">${esc(x.name)}<small>احتياطي رقم ${j+1} - من ${x.stop_id?esc(nm(x.stop_id)):'📍 '+esc(x.pickup_text||'—')} إلى ${esc(x.drop_name||'—')}</small>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div><div class="a"><button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="up" data-i="${x.id}" aria-label="أعلى">↑</button><button data-a="dn" data-i="${x.id}" aria-label="أسفل">↓</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></div></div>`).join('')+'</div>'}
+ return `<div class="card"><b>⏳ قائمة الاحتياطي (${bs.length-cap})</b>`+bs.slice(cap).map((x,j)=>`<div class="row"><span class="no wt">${cap+j+1}</span><div class="t">${esc(x.name)}<small>احتياطي رقم ${j+1} - من ${x.stop_id?esc(nm(x.stop_id)):'📍 '+esc(x.pickup_text||'—')} إلى ${esc(x.drop_name||'—')}</small>${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}${PHB[x.id]?`<div class="cl">${callHtml(PHB[x.id])}</div>`:''}</div><div class="a"><button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="up" data-i="${x.id}" aria-label="أعلى">↑</button><button data-a="dn" data-i="${x.id}" aria-label="أسفل">↓</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></div></div>`).join('')+'</div>'}
 const notFound=()=>`<div class="card" style="text-align:center;margin-top:40px"><h2>الرابط ده مش موجود</h2><p class="mut">الرابط غير صحيح أو اتحذف أو اتغيّر. اطلب رابط جديد من المسؤول.</p></div>`;
 
 
@@ -203,7 +206,7 @@ function ctlHtml(c){const s=c.status,PS=P(c);
 function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
  return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${c.book_time?`<div class="mut sm">⏰ موعد فتح الحجز اليومي: ${t12(c.book_time)}</div>`:''}${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
 function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
- return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small></div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
+ return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}</small>${PHV[v.id]?`<div class="cl">${callHtml(PHV[v.id])}</div>`:''}</div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
  return `<div style="margin-top:14px"><button class="go" data-a="addp" style="width:100%">+ إضافة راكب يدويًا</button></div>${cntHtml(c,conf,bs.length-conf.length)}<div class="card"><b>كشف الركاب بالمحطات</b>${sumHtml(c,conf,true)}</div>${waitHtml(c,bs)}`+(role==='admin'||c.drivers_see_names?visHtml():'')}
 
@@ -228,7 +231,7 @@ function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},b
   {k:'g2',l:'اسم المجموعة الجديدة (لو اخترت + مجموعة جديدة)',v:''}]),
   {k:'cm',l:'نوع العربة',t:'sel',o:[['l','محدودة العدد (مقاعد + احتياطي)'],['u','غير محدودة العدد (بدون احتياطي)']],v:c&&c.capacity==null?'u':'l'},
   {k:'c',l:'عدد المقاعد (للمحدودة فقط)',t:'number',v:c&&c.capacity?c.capacity:14},
-  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الموقف أو المكان)',t:'area',v:c&&c.details||''},
+  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الكنيسة أو المكان)',t:'area',v:c&&c.details||''},
   {k:'h',l:'موعد انطلاق الرحلة - الساعة',t:'sel',o:HR,v:f.h},{k:'m',l:'الدقيقة',t:'sel',o:MN,v:f.m},
   {k:'a',l:'صباحًا / مساءً',t:'sel',o:[['','بدون موعد'],['ص','ص (صباحًا)'],['م','م (مساءً)']],v:f.ap},
   {k:'bd',l:'⏳ فتح الحجز تلقائيًا - التاريخ (الساعة بتتكرر كل يوم؛ اتركه فاضي = الحجز مفتوح فورًا)',t:'date',v:bdf.d},
