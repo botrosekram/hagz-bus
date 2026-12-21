@@ -3,7 +3,7 @@ const APP=document.documentElement.dataset.app||'passenger';
 if(typeof document.addEventListener==='function')document.addEventListener('submit',e=>{if(!e.target||e.target.id!=='dform')e.preventDefault()});
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const sb=(typeof SUPABASE_URL!=='undefined'&&SUPABASE_URL)?supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY):null;
-let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false,VIS=[],PHB={},PHV={};
+let B=[],ST=[],CARS=[],GR=[],role=null,PW='',notes={},mine={},prev=null,filt='all',loaded=false,LAST=null,skew=0,CH=[],CHL=0,unreadN=0,PC=null,DEF=null,CHN=null,pushActive=false,VIS=[],PHB={},PHV={},LIVE=null,LIVEC={};
 const tabNow=()=>{const r=R();return APP==='admin'?(r[0]==='car'?r[2]:null):r[2]};
 try{mine=JSON.parse(localStorage.getItem('mine2')||'{}')}catch(e){}
 const saveMine=()=>{try{localStorage.setItem('mine2',JSON.stringify(mine))}catch(e){}};
@@ -71,6 +71,7 @@ async function load(){if(!sb)return;const r=R();
  const nc=role&&curCar();notes={};
  if(nc){const n=await sb.rpc('staff_notes',{pw:PW,p_car:nc.id});if(n.error){logout();return}n.data.forEach(x=>notes[x.booking_id]=x.note)}
  VIS=[];if(nc&&tabNow()==='riders'&&(role==='admin'||nc.drivers_see_names)){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
+ LIVE=null;if(nc&&nc.status==='going'&&(tabNow()==='control'||tabNow()==='riders')){const k=LIVEC[nc.id];if(!(k&&k.off&&Date.now()-k.t<60000)){const l=await sb.rpc('staff_live',{pw:PW,p_car:nc.id});if(!l.error&&l.data){LIVE=l.data;LIVEC[nc.id]={off:!l.data.on,t:Date.now()}}}}   // التتبع المباشر (تجريبي): بيتسأل عنه بس لو العربة جارية، ولو مقفول عليها بيسأل كل دقيقة
  PHB={};PHV={};if(nc&&tabNow()==='riders'){const p=await sb.rpc('staff_phones',{pw:PW,p_car:nc.id});if(!p.error&&p.data){PHB=p.data.b||{};PHV=p.data.v||{}}}   // أرقام الركاب: للسائق والمسؤول بس
  const old=prev,conf=confIds();loaded=true;await loadChat();
  try{const pt=(APP!=='admin'&&r[0]==='car')?r[1]:null;if(pt&&CARS[0]&&subscribePush.k!==pt&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem('notif')==='1'){subscribePush.k=pt;subscribePush()}}catch(e){}
@@ -95,6 +96,10 @@ function metroHtml(c,conf){const going=c.status==='going'||c.status==='done',PS=
 function cntHtml(c,conf,w){return c.capacity==null?`<div class="cnt"><div><b>${conf.length}</b>عدد الحاجزين (غير محدود)</div></div>`:`<div class="cnt"><div><b>${conf.length}</b>مؤكد من ${c.capacity}</div><div><b>${w}</b>احتياطي</div><div><b>${Math.max(0,c.capacity-conf.length)}</b>مقاعد فاضية</div></div>`}
 const phTel=p=>String(p||'').replace(/[^\d+]/g,''),phWa=p=>{const d=phTel(p).replace(/\D/g,'');return /^01\d{9}$/.test(phTel(p))?'20'+d.slice(1):(phTel(p)[0]==='+'?d:'')};
 const callHtml=p=>p?`<a class="call" href="tel:${esc(phTel(p))}" aria-label="اتصال">📞 اتصال</a>`+(phWa(p)?`<a class="call wa" href="https://wa.me/${esc(phWa(p))}" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>`:''):'';
+const agoTxt=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/60000));return m<1?'دلوقتي':'من '+m+' د'};
+const locBtn=id=>{const l=LIVE&&LIVE.locs&&LIVE.locs[id];return l?`<a class="call wa" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">📍 موقعه (${agoTxt(l.at)})</a>`:''};
+function liveCard(c){if(!LIVE||!LIVE.on||c.status!=='going')return '';const n=Object.keys(LIVE.locs||{}).length;
+ return `<div class="card"><b>📍 التتبع المباشر (تجريبي)</b>${LIVE.link?`<p class="mut sm" style="margin:8px 0">✅ الركاب الحاجزين شايفين زرار تتبع العربة.</p><div class="lk"><input readonly value="${esc(LIVE.link)}" dir="ltr" aria-label="رابط التتبع"></div><button data-a="liveclr" style="margin-top:8px">إيقاف رابط التتبع</button>`:`<p class="mut sm" style="margin:8px 0">افتح Google Maps ← صورة حسابك ← مشاركة الموقع ← اختر المدة ← انسخ الرابط والصقه هنا.</p><div class="lk"><input id="livelink" placeholder="الصق رابط مشاركة الموقع هنا" dir="ltr" aria-label="رابط مشاركة الموقع"><button data-a="livesave">حفظ</button></div>`}<p class="mut sm" style="margin:8px 0 0">📍 ركاب شاركوا موقعهم: <b>${n}</b>. بيظهر زرار "موقعه" جنب اسم كل واحد في تبويب الركاب.</p></div>`}
 function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.status==='going')&&!c.book_closed;
  const row=(x,i)=>{const m=x.id in mine;
   const nt=staff&&notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:(m&&mine[x.id].n?'<small>📝 ملاحظتك اتبعتت للسائق</small>':'');
@@ -107,7 +112,7 @@ function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.stat
  return (cap===Infinity?'':`<div class="sh">✅ المقاعد المؤكدة (${n} من ${cap}) - بالأسبق في الحجز (بالثانية)</div>`)+all.slice(0,n).join('')
   +(bs.length>n?`<div class="sh wt">⏳ قائمة الاحتياطي (${bs.length-n}) - بتتأكد تلقائي لو حد اعتذر</div>`+all.slice(n).join(''):'')}
 function sumHtml(c,conf,staff){const going=c.status==='going',oth=conf.filter(x=>!x.stop_id);
- const act=x=>staff?`<span class="pa">${callHtml(PHB[x.id])}<button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></span>`:'';
+ const act=x=>staff?`<span class="pa">${locBtn(x.id)}${callHtml(PHB[x.id])}<button data-a="edit" data-i="${x.id}">تعديل</button><button data-a="del" data-i="${x.id}" aria-label="حذف">✕</button></span>`:'';
  const row=x=>`<div class="pr"><b>${esc(x.name)}</b><span>← ${esc(x.drop_name||'—')}</span>${act(x)}${notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:''}</div>`;
  const stn=P(c).map((p,i)=>{const l=conf.filter(x=>x.stop_id===p.id),cur=going&&c.cur===p.ord,passed=(going||c.status==='done')&&c.cur>p.ord;
   if(going&&!l.length&&!cur)return '';
@@ -204,7 +209,7 @@ function ctlHtml(c){const s=c.status,PS=P(c);
  <button data-a="alert" ${s==='open'||s==='closed'?'':'disabled'}>📣 تنبيه الاستعداد للركاب</button>
  <button data-a="sched" ${s==='open'||s==='closed'?'':'disabled'}>⏳ تحديد موعد فتح الحجز</button></div>`}
 function tabControl(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
- return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${c.book_time?`<div class="mut sm">⏰ موعد فتح الحجز اليومي: ${t12(c.book_time)}</div>`:''}${ctlHtml(c)}</div><div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
+ return banHtml(c)+cntHtml(c,conf,bs.length-conf.length)+`<div class="card"><b>التحكم في الرحلة</b>${c.book_time?`<div class="mut sm">⏰ موعد فتح الحجز اليومي: ${t12(c.book_time)}</div>`:''}${ctlHtml(c)}</div>${liveCard(c)}<div class="card"><b>خط السير</b>${metroHtml(c,conf)}</div>`}
 function visHtml(){const n=VIS.length,bk=VIS.filter(x=>x.booked).length;
  return `<div class="card"><b>🧾 الأسماء المسجلة بالرابط (${n})</b><div class="mut sm">كل اللي فتح رابط العربة دي وسجّل اسمه (الأسماء خاصة بالعربة دي بس). حجزوا: ${bk} - لسه ماحجزوش: ${n-bk}</div>${n-bk>0?'<button data-a="clrvis" style="margin:8px 0">🧹 مسح الأسماء اللي ماحجزتش</button>':''}`+(n?VIS.map(v=>`<div class="row"><div class="t">${esc(v.name)}<small>دخل: ${bt(v.first_seen)}${v.booked?' - ✅ حاجز':' - ما حجزش'}${v.msgs?' - 💬 '+v.msgs:''}${role==='admin'&&v.trips!=null?' - 🚌 رحلات سابقة: '+v.trips:''}</small>${PHV[v.id]?`<div class="cl">${callHtml(PHV[v.id])}</div>`:''}</div><div class="a"><button data-a="delvis" data-i="${v.id}" aria-label="حذف">✕</button></div></div>`).join(''):'<p class="mut">لسه محدش سجّل اسمه.</p>')+'</div>'}
 function tabRiders(c){const bs=carB(c),conf=bs.slice(0,capOf(c));
@@ -231,7 +236,7 @@ function carFields(c,drv){const f=c&&c.depart?from24(c.depart):{h:7,m:0,ap:''},b
   {k:'g2',l:'اسم المجموعة الجديدة (لو اخترت + مجموعة جديدة)',v:''}]),
   {k:'cm',l:'نوع العربة',t:'sel',o:[['l','محدودة العدد (مقاعد + احتياطي)'],['u','غير محدودة العدد (بدون احتياطي)']],v:c&&c.capacity==null?'u':'l'},
   {k:'c',l:'عدد المقاعد (للمحدودة فقط)',t:'number',v:c&&c.capacity?c.capacity:14},
-  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو العمل أو المكان)',t:'area',v:c&&c.details||''},
+  {k:'d',l:'التفاصيل (مثلًا: اسم المدرسة أو الكنيسة أو المكان)',t:'area',v:c&&c.details||''},
   {k:'h',l:'موعد انطلاق الرحلة - الساعة',t:'sel',o:HR,v:f.h},{k:'m',l:'الدقيقة',t:'sel',o:MN,v:f.m},
   {k:'a',l:'صباحًا / مساءً',t:'sel',o:[['','بدون موعد'],['ص','ص (صباحًا)'],['م','م (مساءً)']],v:f.ap},
   {k:'bd',l:'⏳ فتح الحجز تلقائيًا - التاريخ (الساعة بتتكرر كل يوم؛ اتركه فاضي = الحجز مفتوح فورًا)',t:'date',v:bdf.d},
@@ -245,7 +250,7 @@ async function saveCar(v,c,drv){let g=v.g;if(!drv&&g==='new'){if((v.g2||'').trim
  else if(c){const r=await rpc('staff_edit_car',{pw:PW,p_id:c.id,p_group:g?+g:null,...a},'تم حفظ التعديلات');if(r&&v.w.trim())toast('تم حفظ التعديلات وتغيير باسورد السائق')}
  else{const r=await rpc('staff_add_car',{pw:PW,p_group:g?+g:null,...a});if(r&&r.data)showCreds(r.data.token,r.data.pw||v.w.trim())}}
 const settingsSkeleton=c=>`<div class="card"><b>بيانات الرحلة</b><form id="sf">${fieldsHtml(carFields(c,APP==='driver'))}<button type="button" class="go" data-a="savecar" style="width:100%;margin-top:14px;padding:13px">حفظ التعديلات</button></form></div>
- <div class="card danger"><b>رحلة جديدة</b><p class="mut sm">تصفير الرحلة بيمسح كل الحجوزات والملاحظات ويبدأ رحلة جديدة من الأول.</p><button class="red" data-a="reset" style="width:100%">♻️ تصفير الرحلة (رحلة جديدة)</button></div>`;
+ <div class="card danger"><b>منطقة الخطر</b><p class="mut sm">تصفير الرحلة بيمسح كل الحجوزات والملاحظات ويبدأ رحلة جديدة من الأول.</p><button class="red" data-a="reset" style="width:100%">♻️ تصفير الرحلة (رحلة جديدة)</button></div>`;
 
 /* ---- نوافذ الفورم ---- */
 const fieldsHtml=fields=>fields.map(f=>`<label>${f.l}`+(f.t==='sel'?`<select name="${f.k}">${f.o.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(f.v)?'selected':''}>${esc(o[1])}</option>`).join('')}</select>`:f.t==='area'?`<textarea name="${f.k}" rows="3">${esc(f.v)}</textarea>`:`<input name="${f.k}" type="${f.t||'text'}" value="${esc(f.v)}" ${f.dl?'list="dl"':''}>`)+'</label>').join('')+`<datalist id="dl">${D(curCar()).map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist>`;
@@ -276,6 +281,8 @@ async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const 
  case 'csend':await csend();break;
  case 'cdel':if(confirm('حذف الرسالة؟')){const r=await sb.rpc('chat_delete',{pw:PW,p_id:i});if(r.error)toast(r.error.message);else{CH=CH.filter(m=>m.id!==i);updChat()}}break;
  case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'» من العربة دي بس؟'+(v.booked?' وعنده حجز فيها، هيتحذف معاه.':'')+' مفيش أي عربة تانية هتتأثر.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم من العربة دي');break}
+ case 'livesave':{const v=(($('livelink')||{}).value||'').trim();if(!v)return toast('الصق الرابط الأول');rpc('staff_set_live_link',{pw:PW,p_car:cid,p_link:v},'تم حفظ الرابط. الركاب الحاجزين هيشوفوا زرار التتبع');break}
+ case 'liveclr':rpc('staff_set_live_link',{pw:PW,p_car:cid,p_link:''},'تم إيقاف رابط التتبع');break;
  case 'clrvis':{const k=VIS.filter(x=>!x.booked).length;if(k&&confirm('مسح '+k+' اسم ماحجزوش من العربة دي بس (وشات الأسماء دي في العربة دي كمان)؟ الحاجزين والعربات التانية مش هيتأثروا.'))rpc('staff_clear_visitors',{pw:PW,p_car:cid},'تم مسح الأسماء اللي ماحجزتش');break}
  case 'addp':passForm(null,cid);break;
  case 'edit':passForm(x,cid);break;

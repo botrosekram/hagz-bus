@@ -30,6 +30,7 @@ function updGroups(){$('gl').innerHTML='<div class="card"><b>المجموعات 
 function tabLink(c){return `<div class="card"><b>رابط الركاب</b><div class="lk"><input readonly value="${esc(pLink(c.token))}" aria-label="رابط الركاب"><button data-a="copyp" data-i="${c.id}">نسخ</button></div></div>
  <div class="card"><b>رابط السائق</b><div class="lk"><input readonly value="${esc(dLink(c.token))}" aria-label="رابط السائق"><button data-a="copyd" data-i="${c.id}">نسخ</button></div><p class="mut sm" style="margin-bottom:0">السائق بيفتح الرابط ده ويكتب باسورد العربة (بتحدده من تبويب إعدادات).</p></div>
  <div class="card"><b>🧾 الأسماء المسجلة بالرابط</b><p style="margin:8px 0">${c.drivers_see_names?'✅ السائق شايف القايمة وبيقدر يحذف منها.':'🔒 مخفية عن السائق. إنت بس اللي بتشوفها (في تبويب الركاب).'}</p><button data-a="vtoggle" data-i="${c.id}">${c.drivers_see_names?'إخفاءها عن السائق':'إظهارها للسائق'}</button></div>
+ <div class="card"><b>📍 التتبع المباشر (تجريبي)</b><p style="margin:8px 0">${c.live_share?'✅ مفعّل للعربة دي. السائق بيلصق رابط Google Maps وقت الرحلة، والحاجزين المؤكدين بيشاركوا مواقعهم للسائق.':'⛔ مقفول. العربة شغّالة عادي من غير أي تغيير.'}</p><button data-a="livetog" class="${c.live_share?'':'go'}" style="width:100%">${c.live_share?'إيقاف التتبع المباشر':'تفعيل التتبع المباشر للعربة دي'}</button><p class="mut sm" style="margin:8px 0 0">بيشتغل وقت الرحلة بس، وكل البيانات بتتمسح لما الرحلة تنتهي.</p></div>
  <div class="card"><b>💾 نسخة احتياطية للعربة دي</b><p class="mut sm" style="margin:8px 0">ملف على موبايلك فيه إعدادات العربة ومحطاتها (وحجوزاتها وأسماءها لو اخترت). الاسترجاع بيأثر على العربة دي بس.</p>${bkBtns('car')}</div>\n <div class="card danger"><b>منطقة الخطر (للمسؤول فقط)</b><button data-a="regen" style="width:100%;margin-top:8px">🔄 تغيير الروابط (القديمة بتبطل)</button><button class="red" data-a="delcar" style="width:100%;margin-top:8px">حذف العربة نهائيًا</button></div>`}
 function render(){const r=R(),a=$('app');a.className='w'+(role?' wide':'');
  if(!sb){a.innerHTML='<div class="card">الصفحة لسه مش متوصلة بقاعدة البيانات. عدّل ملف config.js.</div>';setNav(null);return}
@@ -54,6 +55,7 @@ async function pageAct(a,b,i,car){
  case 'alogin':{await loginAdmin($('pw').value);break}
  case 'vtoggle':{const c=CARS.find(y=>y.id===i);if(c)await rpc('staff_set_names_visible',{pw:PW,p_car:i,p_on:!c.drivers_see_names},c.drivers_see_names?'اتخفت عن السائق':'اتظهرت للسائق');break}
  case 'opencar':go('car/'+i+'/control');break;
+ case 'livetog':{if(!car)break;rpc('staff_set_live',{pw:PW,p_car:car.id,p_on:!car.live_share},car.live_share?'اتقفل التتبع المباشر للعربة دي':'اتفعّل التتبع المباشر للعربة دي');break}
  case 'bk':{const sc=b.dataset.s,wd=b.dataset.d==='1',cid=sc==='car'&&car?car.id:null;const r=await sb.rpc('admin_export',{pw:PW,p_car:cid,p_data:wd});if(r.error)return toast(r.error.message);
   if(dl((cid?'hagz-'+safeN(car.name):'hagz-all')+'-'+(wd?'full':'config')+'-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(r.data)))toast('تم تحميل النسخة. احتفظ بيها في مكان آمن');break}
  case 'rst':{pickFile(async txt=>{let j;try{j=JSON.parse(txt)}catch(e){return toast('الملف مش سليم')}
