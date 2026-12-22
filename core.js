@@ -72,6 +72,7 @@ async function load(){if(!sb)return;const r=R();
  if(nc){const n=await sb.rpc('staff_notes',{pw:PW,p_car:nc.id});if(n.error){logout();return}n.data.forEach(x=>notes[x.booking_id]=x.note)}
  VIS=[];if(nc&&tabNow()==='riders'&&(role==='admin'||nc.drivers_see_names)){const v=await sb.rpc('staff_visitors',{pw:PW,p_car:nc.id});if(!v.error&&Array.isArray(v.data))VIS=v.data}
  LIVE=null;if(nc&&nc.status==='going'&&(tabNow()==='control'||tabNow()==='riders')){const k=LIVEC[nc.id];if(!(k&&k.off&&Date.now()-k.t<60000)){const l=await sb.rpc('staff_live',{pw:PW,p_car:nc.id});if(!l.error&&l.data){LIVE=l.data;LIVEC[nc.id]={off:!l.data.on,t:Date.now()}}}}   // التتبع المباشر (تجريبي): بيتسأل عنه بس لو العربة جارية، ولو مقفول عليها بيسأل كل دقيقة
+ if(nc&&POS.on&&nc.status!=='going')posStop(true);else if(nc&&nc.status==='going'&&POS.wid==null){let f=null;try{f=localStorage.getItem('pos:'+nc.id)}catch(e){}if(f==='1')posStart(nc.id,true)}   // لو كان بيشارك وفتح التطبيق تاني بيكمل لوحده
  PHB={};PHV={};if(nc&&tabNow()==='riders'){const p=await sb.rpc('staff_phones',{pw:PW,p_car:nc.id});if(!p.error&&p.data){PHB=p.data.b||{};PHV=p.data.v||{}}}   // أرقام الركاب: للسائق والمسؤول بس
  const old=prev,conf=confIds();loaded=true;await loadChat();
  try{const pt=(APP!=='admin'&&r[0]==='car')?r[1]:null;if(pt&&CARS[0]&&subscribePush.k!==pt&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&localStorage.getItem('notif')==='1'){subscribePush.k=pt;subscribePush()}}catch(e){}
@@ -98,8 +99,17 @@ const phTel=p=>String(p||'').replace(/[^\d+]/g,''),phWa=p=>{const d=phTel(p).rep
 const callHtml=p=>p?`<a class="call" href="tel:${esc(phTel(p))}" aria-label="اتصال">📞 اتصال</a>`+(phWa(p)?`<a class="call wa" href="https://wa.me/${esc(phWa(p))}" target="_blank" rel="noopener" aria-label="واتساب">واتساب</a>`:''):'';
 const agoTxt=t=>{const m=Math.max(0,Math.round((Date.now()-Date.parse(t))/60000));return m<1?'دلوقتي':'من '+m+' د'};
 const locBtn=id=>{const l=LIVE&&LIVE.locs&&LIVE.locs[id];return l?`<a class="call wa" href="https://www.google.com/maps?q=${+l.lat},${+l.lng}" target="_blank" rel="noopener">📍 موقعه (${agoTxt(l.at)})</a>`:''};
-function liveCard(c){if(!LIVE||!LIVE.on||c.status!=='going')return '';const n=Object.keys(LIVE.locs||{}).length;
- return `<div class="card"><b>📍 التتبع المباشر (تجريبي)</b>${LIVE.link?`<p class="mut sm" style="margin:8px 0">✅ الركاب الحاجزين شايفين زرار تتبع العربة.</p><div class="lk"><input readonly value="${esc(LIVE.link)}" dir="ltr" aria-label="رابط التتبع"></div><button data-a="liveclr" style="margin-top:8px">إيقاف رابط التتبع</button>`:`<p class="mut sm" style="margin:8px 0">افتح Google Maps ← صورة حسابك ← مشاركة الموقع ← اختر المدة ← انسخ الرابط والصقه هنا.</p><div class="lk"><input id="livelink" placeholder="الصق رابط مشاركة الموقع هنا" dir="ltr" aria-label="رابط مشاركة الموقع"><button data-a="livesave">حفظ</button></div>`}<p class="mut sm" style="margin:8px 0 0">📍 ركاب شاركوا موقعهم: <b>${n}</b>. بيظهر زرار "موقعه" جنب اسم كل واحد في تبويب الركاب.</p></div>`}
+const POS={on:false,car:null,wid:null,t:0,wl:null};
+function posStop(quiet){if(POS.wid!=null){try{navigator.geolocation.clearWatch(POS.wid)}catch(e){}POS.wid=null}POS.on=false;try{localStorage.removeItem('pos:'+POS.car)}catch(e){}try{POS.wl&&POS.wl.release()}catch(e){}POS.wl=null;if(!quiet)toast('وقفت مشاركة موقعك')}
+async function posSend(la,ln){const r=await sb.rpc('staff_set_pos',{pw:PW,p_car:POS.car,p_lat:la,p_lng:ln});if(r.error){posStop(true);toast(r.error.message)}}
+function posWake(){try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(w=>{POS.wl=w;w.addEventListener('release',()=>{POS.wl=null})}).catch(()=>{})}catch(e){}}
+function posStart(car,quiet){if(POS.wid!=null)return;if(!navigator.geolocation){if(!quiet)toast('موبايلك مش بيدعم تحديد الموقع');return}
+ POS.on=true;POS.car=car;POS.t=0;try{localStorage.setItem('pos:'+car,'1')}catch(e){}
+ POS.wid=navigator.geolocation.watchPosition(p=>{const n=Date.now();if(n-POS.t<10000)return;POS.t=n;posSend(p.coords.latitude,p.coords.longitude)},e=>{if(e&&e.code===1){posStop(true);toast('لازم تسمح للتطبيق بالموقع من إعدادات المتصفح')}},{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+ posWake();if(!quiet)toast('بدأت مشاركة موقعك مع الركاب الحاجزين')}
+try{document.addEventListener('visibilitychange',()=>{if(!document.hidden&&POS.on&&POS.wl===null)posWake()})}catch(e){}
+function liveCard(c){if(!LIVE||!LIVE.on||c.status!=='going')return '';const n=Object.keys(LIVE.locs||{}).length,sh=POS.on||LIVE.sharing;
+ return `<div class="card"><b>📍 التتبع المباشر (تجريبي)</b><p class="mut sm" style="margin:8px 0">${sh?'✅ موقعك بيتشارك مع الركاب الحاجزين دلوقتي. سيب التطبيق مفتوح (الشاشة مش هتطفي لوحدها).':'اضغط الزرار وموقعك هيتبعت للركاب الحاجزين لحد ما الرحلة تخلص. المتصفح بيفتكر إذن الموقع، فمش هتتسأل كل مرة.'}</p>${sh?'<button data-a="posstop" style="width:100%">⏹️ إيقاف مشاركة موقعي</button>':'<button class="go" data-a="posstart" style="width:100%">📍 ابدأ مشاركة موقعي</button>'}<p class="mut sm" style="margin:8px 0 0">📍 ركاب شاركوا موقعهم: <b>${n}</b>. بيظهر زرار "موقعه" جنب اسم كل واحد في تبويب الركاب.</p></div>`}
 function rowsHtml(c,bs,staff){const cap=capOf(c),open=(c.status==='open'||c.status==='going')&&!c.book_closed;
  const row=(x,i)=>{const m=x.id in mine;
   const nt=staff&&notes[x.id]?`<small>📝 ${esc(notes[x.id])}</small>`:(m&&mine[x.id].n?'<small>📝 ملاحظتك اتبعتت للسائق</small>':'');
@@ -281,8 +291,8 @@ async function onAct(e){const b=e.target.closest('[data-a]');if(!b)return;const 
  case 'csend':await csend();break;
  case 'cdel':if(confirm('حذف الرسالة؟')){const r=await sb.rpc('chat_delete',{pw:PW,p_id:i});if(r.error)toast(r.error.message);else{CH=CH.filter(m=>m.id!==i);updChat()}}break;
  case 'delvis':{const v=VIS.find(x=>x.id===i);if(!v)break;if(confirm('حذف الاسم «'+v.name+'» من العربة دي بس؟'+(v.booked?' وعنده حجز فيها، هيتحذف معاه.':'')+' مفيش أي عربة تانية هتتأثر.'))rpc('staff_remove_visitor',{pw:PW,p_car:cid,p_vid:i,p_with_booking:!!v.booked},'تم حذف الاسم من العربة دي');break}
- case 'livesave':{const v=(($('livelink')||{}).value||'').trim();if(!v)return toast('الصق الرابط الأول');rpc('staff_set_live_link',{pw:PW,p_car:cid,p_link:v},'تم حفظ الرابط. الركاب الحاجزين هيشوفوا زرار التتبع');break}
- case 'liveclr':rpc('staff_set_live_link',{pw:PW,p_car:cid,p_link:''},'تم إيقاف رابط التتبع');break;
+ case 'posstart':posStart(cid,false);render();break;
+ case 'posstop':posStop(false);render();break;
  case 'clrvis':{const k=VIS.filter(x=>!x.booked).length;if(k&&confirm('مسح '+k+' اسم ماحجزوش من العربة دي بس (وشات الأسماء دي في العربة دي كمان)؟ الحاجزين والعربات التانية مش هيتأثروا.'))rpc('staff_clear_visitors',{pw:PW,p_car:cid},'تم مسح الأسماء اللي ماحجزتش');break}
  case 'addp':passForm(null,cid);break;
  case 'edit':passForm(x,cid);break;
