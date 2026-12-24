@@ -1,6 +1,6 @@
 /* passenger.js - صفحة الراكب */
 const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
-let PN=null,PH=null,visitK=null,visitT=0,PREF=null,prefK=null,LIVEP=null,liveT=0,LOCON=false;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
+let PN=null,PH=null,visitK=null,visitT=0,PREF=null,prefK=null,LIVEP=null,liveT=0,LOCON=false,mbT=0,TRIPS=null,tripsT=0;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
 async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}
  PH=null;if(PN){try{const {data,error}=await sb.rpc('dev_phone',{p_dev:dev});PH=error?'':(data||'')}catch(e){PH=''}}}
 const PHMSG='الرقم لازم يكون من 10 لـ 15 رقم (مثلًا 01012345678 أو +201012345678)';
@@ -35,6 +35,8 @@ function render(){const r=R(),a=$('app');
  const c=CARS[0];if(!c){render.k='nf';try{localStorage.removeItem('lastCar')}catch(e){}a.innerHTML=notFound();setNav(null);return}
  try{localStorage.setItem('lastCar',r[1])}catch(e){}
  if(PN&&prefK!==r[1]){prefK=r[1];Promise.resolve(sb.rpc('my_pref',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&!x.error&&x.data){PREF=x.data;fillSel.k='';if(CARS[0]&&(R()[2]||'book')==='book')fillSel(CARS[0])}},()=>{})}
+ if(PN&&(TABS.some(t=>t[0]===r[2])?r[2]:'book')==='settings'&&Date.now()-tripsT>120000){tripsT=Date.now();Promise.resolve(sb.rpc('my_trips',{p_dev:dev})).then(x=>{if(x&&!x.error&&x.data){TRIPS=x.data;render()}},()=>{})}   // سجل رحلات الراكب
+ if(PN&&Date.now()-mbT>30000&&carB(c).some(x=>x.name===PN&&!(x.id in mine))){mbT=Date.now();Promise.resolve(sb.rpc('my_booking',{p_token:r[1],p_dev:dev})).then(x=>{const d=x&&!x.error&&x.data;if(d&&d.id&&!(d.id in mine)){mine[d.id]={s:d.secret,n:''};saveMine();loadChat.me=0;render()}},()=>{})}   // لو اتحجزتله تلقائي، الحجز يظهر عنده ويقدر يلغيه
  if(PN&&c.status==='going'){const mb=carB(c).find(x=>x.id in mine);if(mb&&Date.now()-liveT>(LIVEP&&LIVEP.enabled===false?60000:15000)){liveT=Date.now();Promise.resolve(sb.rpc('live_info',{p_id:mb.id,p_secret:mine[mb.id].s})).then(x=>{if(x&&!x.error){const j=JSON.stringify(x.data||null);if(j!==JSON.stringify(LIVEP)){LIVEP=x.data||null;render()}}},()=>{})}}else if(c.status!=='going'&&(LIVEP||LOCON)){LIVEP=null;LOCON=false;clearInterval(locPush.h)}   // التتبع المباشر (تجريبي): للحاجزين وقت الرحلة بس
  if(PN&&(visitK!==r[1]||Date.now()-visitT>60000)){visitK=r[1];visitT=Date.now();Promise.resolve(sb.rpc('visit',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&x.error)console.warn('visit',x.error.message)},()=>{})}   // بيتكرر كل دقيقة وعند الرجوع للتطبيق، عشان الاسم يفضل ظاهر عند المسؤول
  const tab=TABS.some(t=>t[0]===r[2])?r[2]:'book',key=r[1]+'|'+tab;
@@ -63,7 +65,8 @@ function cdText(rem){const s=Math.ceil(rem/1000);
  if(s>=60)return 'يفتح بعد '+Math.floor(s/60)+' دقيقة و '+(s%60)+' ثانية';
  return 'يفتح بعد '+s+' ثانية'}
 function settingsHtml(){const has=typeof Notification!=='undefined',on=has&&Notification.permission==='granted'&&lsGet('notif')==='1',den=has&&Notification.permission==='denied',inst=standalone();
- return `<div class="card"><b>📞 رقم موبايلك</b><p style="margin:8px 0">${PH===null?'…':`<span dir="ltr">${esc(PH)}</span>`}</p><button data-a="setph">تعديل الرقم</button><p class="mut sm" style="margin-bottom:0">الرقم بيظهر للسائق والمسؤول بس، ومش بيظهر لباقي الركاب.</p></div>
+ return `<div class="card"><b>📅 رحلاتي (آخر 30 يوم)</b>${TRIPS===null?'<p class="mut sm" style="margin:8px 0">…</p>':TRIPS.length?`<p style="margin:8px 0">عدد الرحلات: <b>${TRIPS.length}</b></p>`+TRIPS.map(t=>`<div class="row"><div class="t"><b>${new Date(t.d+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long',day:'numeric',month:'long'})}</b><small>${esc(t.car)}</small></div></div>`).join(''):'<p class="mut sm" style="margin:8px 0">مفيش رحلات مسجلة لسه. بتتسجل أول ما الرحلة بتنتهي.</p>'}</div>
+ <div class="card"><b>📞 رقم موبايلك</b><p style="margin:8px 0">${PH===null?'…':`<span dir="ltr">${esc(PH)}</span>`}</p><button data-a="setph">تعديل الرقم</button><p class="mut sm" style="margin-bottom:0">الرقم بيظهر للسائق والمسؤول بس، ومش بيظهر لباقي الركاب.</p></div>
  <div class="card"><b>👤 اسمك</b><p style="margin:8px 0">${esc(PN)}</p><button data-a="rename">تغيير الاسم</button><p class="mut sm" style="margin-bottom:0">بيتثبت بعد أول حجز أو رسالة.</p></div>
  <div class="card"><b>🔔 الإشعارات</b><p style="margin:8px 0">${!has?'المتصفح ده مش بيدعم الإشعارات.':on?'✅ شغّالة. هتوصلك إشعارات الرحلة والشات.':den?'⛔ ممنوعة. فعّلها من إعدادات المتصفح أو الموبايل للموقع.':'مش مفعّلة.'}</p>${has&&!on&&!den?'<button class="go" data-a="ntf">تفعيل الإشعارات</button>':''}</div>
  <div class="card"><b>📲 تثبيت التطبيق</b><p style="margin:8px 0">${inst?'✅ التطبيق مثبّت على موبايلك.':'ثبّت التطبيق عشان يفتح مباشرة من الشاشة الرئيسية.'}</p>${inst?'':'<button class="go" data-a="inst">تثبيت التطبيق</button>'}</div>`}
