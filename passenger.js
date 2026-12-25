@@ -1,20 +1,47 @@
 /* passenger.js - صفحة الراكب */
 const TABS=[['book','✍️','احجز'],['list','👥','القايمة'],['route','🛣️','خط السير'],['chat','💬','الشات'],['settings','⚙️','الإعدادات']];
-let PN=null,PH=null,visitK=null,visitT=0,PREF=null,prefK=null,LIVEP=null,liveT=0,LOCON=false,mbT=0,TRIPS=null,tripsT=0;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
+let PN=null,PH=null,visitK=null,visitT=0,PREF=null,prefK=null,LIVEP=null,liveT=0,LOCON=false,mbT=0,TRIPS=null,tripsT=0,ME=null;try{document.addEventListener('visibilitychange',()=>{if(!document.hidden)visitT=0})}catch(e){}   // اسم الراكب المسجّل على جهازه (من السيرفر): null=بيتحمّل، ''=لسه مسجّلش
 async function afterAuth(){try{const {data,error}=await sb.rpc('dev_name',{p_dev:dev});PN=error?'':(data||'')}catch(e){PN=''}
  PH=null;if(PN){try{const {data,error}=await sb.rpc('dev_phone',{p_dev:dev});PH=error?'':(data||'')}catch(e){PH=''}}}
 const PHMSG='الرقم لازم يكون من 10 لـ 15 رقم (مثلًا 01012345678 أو +201012345678)';
 function phClean(t){let s=String(t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[\s\u200e\u200f\u202a-\u202e\u00a0\-().]/g,'');if(!s)return '';if(s.slice(0,2)==='00')s='+'+s.slice(2);return /^\+?\d{10,15}$/.test(s)?s:false}   // false = رقم غلط، '' = فاضي
 async function savePhone(t){if(!String(t||'').trim())return toast('رقم الهاتف مطلوب');const p=phClean(t);if(!p)return toast(PHMSG);const {data,error}=await sb.rpc('dev_set_phone',{p_dev:dev,p_phone:p});if(error)return toast(error.message);PH=data||PH;render();toast('تم حفظ الرقم')}
 
-function liveHtml(){if(!LIVEP||!LIVEP.enabled||!LIVEP.going||!LIVEP.confirmed)return '';const sh=LOCON||!!LIVEP.mine_at;
- return `<div class="card" style="margin-top:10px"><b>📍 التتبع المباشر</b>${(()=>{const pp=LIVEP.pos,href=pp?`https://www.google.com/maps?q=${+pp.lat},${+pp.lng}`:LIVEP.link;return href?`<a class="call" style="display:block;text-align:center;padding:10px;margin:8px 0" href="${esc(href)}" target="_blank" rel="noopener">🚐 فين العربة دلوقتي؟${pp?' ('+agoTxt(pp.at)+')':''}</a>`:'<p class="mut sm" style="margin:8px 0">السائق لسه ما شاركش موقعه.</p>'})()}<button data-a="shareloc" style="width:100%">${sh?'🔄 تحديث موقعي':'📍 شارك موقعي مع السائق'}</button>${sh?'<button data-a="stoploc" style="width:100%;margin-top:6px">إيقاف مشاركة موقعي</button>':''}<p class="mut sm" style="margin:8px 0 0">موقعك بيظهر للسائق والمسؤول بس، وبيتمسح لما الرحلة تخلص.</p></div>`}
+
+/* ===== خريطة التتبع المباشر جوه التطبيق (تبويب خط السير): بدون أي مكتبة، صور الخريطة من OpenStreetMap ===== */
+const TILE_URL='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const MAP={z:16,fol:true,clat:0,clng:0,car:null,me:null,el:null,lyr:null,keys:{},drag:null};
+const mpx=(lat,lng,z)=>{const n=256*Math.pow(2,z),s=Math.sin(lat*Math.PI/180);return{x:(lng+180)/360*n,y:(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n}};
+const mll=(x,y,z)=>{const n=256*Math.pow(2,z);return{lng:x/n*360-180,lat:Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI}};
+function mapShell(){return '<div class="card"><b>🚐 العربة دلوقتي</b><div class="lmap" id="lmap"><div class="lyr" id="lyr"></div><div class="lz"><button data-a="mz" data-d="1" aria-label="تكبير">＋</button><button data-a="mz" data-d="-1" aria-label="تصغير">－</button><button data-a="mfol" aria-label="تتبع العربة">🎯</button></div><div class="lat">© OpenStreetMap</div><div class="lnone" id="lnone">السائق لسه ما شاركش موقعه…</div></div><div class="mut sm" id="lmeta" style="margin-top:8px"></div></div>'}
+function mkPos(id,cls,txt,pt){let m=$(id);if(!pt){if(m&&m.remove)m.remove();return}const p=mpx(pt.lat,pt.lng,MAP.z);if(!m){m=document.createElement('div');m.id=id;m.className='mk '+cls;m.textContent=txt;MAP.lyr.appendChild(m)}m.style.left=p.x+'px';m.style.top=p.y+'px'}
+function mapDraw(snap){try{const el=MAP.el,lyr=MAP.lyr;if(!el||!lyr)return;const W=el.clientWidth||320,H=el.clientHeight||300,z=MAP.z;
+ if(MAP.car&&MAP.fol){MAP.clat=MAP.car.lat;MAP.clng=MAP.car.lng}
+ if(!MAP.clat&&!MAP.clng)return;
+ if(snap){el.classList.add('nd');setTimeout(()=>el.classList.remove('nd'),80)}
+ const c=mpx(MAP.clat,MAP.clng,z),n=Math.pow(2,z);
+ lyr.style.transform='translate('+(W/2-c.x)+'px,'+(H/2-c.y)+'px)';
+ if(typeof Image!=='undefined')for(let x=Math.floor((c.x-W/2)/256);x<=Math.floor((c.x+W/2)/256);x++)for(let y=Math.floor((c.y-H/2)/256);y<=Math.floor((c.y+H/2)/256);y++){if(y<0||y>=n)continue;const key=z+'/'+x+'/'+y;if(MAP.keys[key])continue;MAP.keys[key]=1;const im=new Image();im.className='lt';im.alt='';im.draggable=false;im.style.left=(x*256)+'px';im.style.top=(y*256)+'px';im.src=TILE_URL.replace('{z}',z).replace('{x}',((x%n)+n)%n).replace('{y}',y);lyr.appendChild(im)}
+ mkPos('mkcar','car','🚐',MAP.car);mkPos('mkme','me','',MAP.me)}catch(e){}}
+function mapReset(){MAP.keys={};const l=MAP.lyr;if(l){Array.from(l.querySelectorAll?l.querySelectorAll('.lt'):[]).forEach(x=>x.remove())}}
+function mapBind(el){el.onpointerdown=e=>{if(e.target.closest&&e.target.closest('button'))return;MAP.drag={x:e.clientX,y:e.clientY};MAP.fol=false;el.classList.add('nd');try{el.setPointerCapture(e.pointerId)}catch(x){}};
+ el.onpointermove=e=>{const d=MAP.drag;if(!d)return;const c=mpx(MAP.clat,MAP.clng,MAP.z),ll=mll(c.x-(e.clientX-d.x),c.y-(e.clientY-d.y),MAP.z);d.x=e.clientX;d.y=e.clientY;MAP.clat=ll.lat;MAP.clng=ll.lng;mapDraw()};
+ el.onpointerup=el.onpointercancel=()=>{MAP.drag=null;el.classList.remove('nd')}}
+function mapUpd(){try{const bx=$('lmbox');if(!bx)return;const ok=LIVEP&&LIVEP.enabled&&LIVEP.going&&LIVEP.confirmed;
+ if(!ok){if(bx.innerHTML)bx.innerHTML='';MAP.el=null;return}
+ if(!MAP.el||!bx.innerHTML){bx.innerHTML=mapShell();MAP.el=$('lmap');MAP.lyr=$('lyr');MAP.keys={};MAP.fol=true;mapBind(MAP.el);MAP.first=true}
+ const p=LIVEP.pos;MAP.car=p?{lat:+p.lat,lng:+p.lng,at:p.at}:null;MAP.me=ME;
+ const nn=$('lnone');if(nn)nn.hidden=!!p;
+ const meta=$('lmeta');if(meta)meta.innerHTML=p?'آخر تحديث للموقع: <b>'+agoTxt(p.at)+'</b>'+((Date.now()-Date.parse(p.at))>120000?' ⚠️ الموقع قديم (ممكن السائق وقّف المشاركة)':'')+' - <a href="https://www.google.com/maps?q='+(+p.lat)+','+(+p.lng)+'" target="_blank" rel="noopener">فتح في Google Maps</a>':'';
+ const sn=MAP.first;MAP.first=false;mapDraw(sn)}catch(e){}}
+function liveHtml(tab){if(!LIVEP||!LIVEP.enabled||!LIVEP.going||!LIVEP.confirmed)return '';const sh=LOCON||!!LIVEP.mine_at;
+ return `<div class="card" style="margin-top:10px"><b>📍 التتبع المباشر</b>${(()=>{const pp=LIVEP.pos;if(tab==='route')return '';if(pp)return `<a class="call" style="display:block;text-align:center;padding:10px;margin:8px 0" href="#/car/${esc(R()[1])}/route">🚐 فين العربة دلوقتي؟ (${agoTxt(pp.at)})</a>`;return LIVEP.link?`<a class="call" style="display:block;text-align:center;padding:10px;margin:8px 0" href="${esc(LIVEP.link)}" target="_blank" rel="noopener">🚐 فين العربة دلوقتي؟</a>`:'<p class="mut sm" style="margin:8px 0">السائق لسه ما شاركش موقعه.</p>'})()}<button data-a="shareloc" style="width:100%">${sh?'🔄 تحديث موقعي':'📍 شارك موقعي مع السائق'}</button>${sh?'<button data-a="stoploc" style="width:100%;margin-top:6px">إيقاف مشاركة موقعي</button>':''}<p class="mut sm" style="margin:8px 0 0">موقعك بيظهر للسائق والمسؤول بس، وبيتمسح لما الرحلة تخلص.</p></div>`}
 const myBk=()=>CARS[0]?carB(CARS[0]).find(x=>x.id in mine):null;
 function locPush(quiet){const mb=myBk();if(!mb)return;if(!navigator.geolocation){if(!quiet)toast('موبايلك مش بيدعم تحديد الموقع');return}
  navigator.geolocation.getCurrentPosition(async p=>{const r=await sb.rpc('book_loc_set',{p_id:mb.id,p_secret:mine[mb.id].s,p_lat:p.coords.latitude,p_lng:p.coords.longitude});if(r.error){if(!quiet)toast(r.error.message);else LOCON=false;return}
-  const first=!LOCON;LOCON=true;if(LIVEP)LIVEP.mine_at=new Date().toISOString();clearInterval(locPush.h);locPush.h=setInterval(()=>{if(LOCON&&!document.hidden&&CARS[0]&&CARS[0].status==='going')locPush(true)},45000);if(!quiet||first)toast('موقعك بيتشارك مع السائق');render()},
+  ME={lat:p.coords.latitude,lng:p.coords.longitude};const first=!LOCON;LOCON=true;if(LIVEP)LIVEP.mine_at=new Date().toISOString();clearInterval(locPush.h);locPush.h=setInterval(()=>{if(LOCON&&!document.hidden&&CARS[0]&&CARS[0].status==='going')locPush(true)},45000);if(!quiet||first)toast('موقعك بيتشارك مع السائق');render()},
   e=>{if(!quiet)toast(e&&e.code===1?'لازم تسمح للتطبيق بالموقع من إعدادات المتصفح':'مقدرناش نحدد موقعك. جرّب تاني')},{enableHighAccuracy:true,timeout:15000,maximumAge:10000})}
-async function stopLoc(){const mb=myBk();LOCON=false;clearInterval(locPush.h);if(LIVEP)LIVEP.mine_at=null;if(mb)await sb.rpc('book_loc_clear',{p_id:mb.id,p_secret:mine[mb.id].s});toast('اتوقفت مشاركة موقعك');render()}
+async function stopLoc(){const mb=myBk();LOCON=false;ME=null;clearInterval(locPush.h);if(LIVEP)LIVEP.mine_at=null;if(mb)await sb.rpc('book_loc_clear',{p_id:mb.id,p_secret:mine[mb.id].s});toast('اتوقفت مشاركة موقعك');render()}
 function bkLabel(){const c=CARS[0],st=$('st'),dr=$('dr'),b=$('bk');if(!c||!st||!dr||!b)return;const sn=(P(c).find(x=>String(x.id)===st.value)||{}).name,dn=dr.value==='other'?(($('dro')||{}).value||'').trim():dr.value;b.textContent=sn&&dn?'احجز: '+sn+' ← '+dn:'احجز'}
 function fillSel(c){const k=JSON.stringify(ST.filter(s=>s.car_id===c.id));if(fillSel.k===k||!$('st'))return;fillSel.k=k;const s=$('st').value,d=$('dr').value;
  $('st').innerHTML='<option value="">اختر محطة الركوب</option>'+P(c).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')+'<option value="other">أخرى (اكتب وصف مكانك)</option>';
@@ -30,14 +57,14 @@ function render(){const r=R(),a=$('app');
  if(PN===null){if(render.k!=='ld0'){render.k='ld0';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
  if(!PN||!PH){if(render.k!=='gate'){render.k='gate';a.innerHTML='<div class="card" style="max-width:420px;margin:30px auto;text-align:center"><h1>👋 أهلًا بيك</h1><input id="gn" maxlength="30" placeholder="اكتب اسمك" autocomplete="off" aria-label="اسمك"><input id="gp" type="tel" inputmode="tel" dir="ltr" maxlength="20" placeholder="رقم موبايلك" autocomplete="tel" aria-label="رقم موبايلك" style="margin-top:8px"><button class="go" data-a="regname" style="width:100%;margin-top:12px;padding:13px">متابعة</button></div>';if(PN&&$('gn'))$('gn').value=PN}setNav(null);return}
  if(r[0]!=='car'||!r[1]){let lc=null;try{lc=localStorage.getItem('lastCar')}catch(e){}if(lc&&!r.length){go('car/'+lc);return}
-  if(render.k!=='home'){render.k='home';a.innerHTML='<div class="card" style="text-align:center;margin-top:40px"><h1>🚐 حجز العربة</h1><p class="mut">للحجز، ادخل من الرابط اللي بعتهولك السائق أو المسؤول، أو الصق الرابط (أو الكود) هنا:</p><input id="lk" placeholder="الصق رابط العربة هنا" style="direction:ltr" autocomplete="off"><button class="go" data-a="openlink" style="width:100%;margin-top:10px">فتح العربة</button></div>'}setNav(null);return}
+  if(render.k!=='home'){render.k='home';a.innerHTML='<div class="card" style="text-align:center;margin-top:40px"><h1><img src="icon-192.png" alt="" class="lg" style="width:44px;height:44px"> يلا بينا</h1><p class="mut">للحجز، ادخل من الرابط اللي بعتهولك السائق أو المسؤول، أو الصق الرابط (أو الكود) هنا:</p><input id="lk" placeholder="الصق رابط العربة هنا" style="direction:ltr" autocomplete="off"><button class="go" data-a="openlink" style="width:100%;margin-top:10px">فتح العربة</button></div>'}setNav(null);return}
  if(!loaded){if(render.k!=='ld'){render.k='ld';a.innerHTML='<p class="mut">جارٍ التحميل…</p>'}setNav(null);return}
  const c=CARS[0];if(!c){render.k='nf';try{localStorage.removeItem('lastCar')}catch(e){}a.innerHTML=notFound();setNav(null);return}
  try{localStorage.setItem('lastCar',r[1])}catch(e){}
  if(PN&&prefK!==r[1]){prefK=r[1];Promise.resolve(sb.rpc('my_pref',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&!x.error&&x.data){PREF=x.data;fillSel.k='';if(CARS[0]&&(R()[2]||'book')==='book')fillSel(CARS[0])}},()=>{})}
  if(PN&&(TABS.some(t=>t[0]===r[2])?r[2]:'book')==='settings'&&Date.now()-tripsT>120000){tripsT=Date.now();Promise.resolve(sb.rpc('my_trips',{p_dev:dev})).then(x=>{if(x&&!x.error&&x.data){TRIPS=x.data;render()}},()=>{})}   // سجل رحلات الراكب
  if(PN&&Date.now()-mbT>30000&&carB(c).some(x=>x.name===PN&&!(x.id in mine))){mbT=Date.now();Promise.resolve(sb.rpc('my_booking',{p_token:r[1],p_dev:dev})).then(x=>{const d=x&&!x.error&&x.data;if(d&&d.id&&!(d.id in mine)){mine[d.id]={s:d.secret,n:''};saveMine();loadChat.me=0;render()}},()=>{})}   // لو اتحجزتله تلقائي، الحجز يظهر عنده ويقدر يلغيه
- if(PN&&c.status==='going'){const mb=carB(c).find(x=>x.id in mine);if(mb&&Date.now()-liveT>(LIVEP&&LIVEP.enabled===false?60000:15000)){liveT=Date.now();Promise.resolve(sb.rpc('live_info',{p_id:mb.id,p_secret:mine[mb.id].s})).then(x=>{if(x&&!x.error){const j=JSON.stringify(x.data||null);if(j!==JSON.stringify(LIVEP)){LIVEP=x.data||null;render()}}},()=>{})}}else if(c.status!=='going'&&(LIVEP||LOCON)){LIVEP=null;LOCON=false;clearInterval(locPush.h)}   // التتبع المباشر (تجريبي): للحاجزين وقت الرحلة بس
+ if(PN&&c.status==='going'){const mb=carB(c).find(x=>x.id in mine);if(mb&&Date.now()-liveT>(LIVEP&&LIVEP.enabled===false?60000:((TABS.some(t=>t[0]===r[2])?r[2]:'book')==='route'?5000:15000))){liveT=Date.now();Promise.resolve(sb.rpc('live_info',{p_id:mb.id,p_secret:mine[mb.id].s})).then(x=>{if(x&&!x.error){const j=JSON.stringify(x.data||null);if(j!==JSON.stringify(LIVEP)){LIVEP=x.data||null;render()}}},()=>{})}}else if(c.status!=='going'&&(LIVEP||LOCON)){LIVEP=null;LOCON=false;clearInterval(locPush.h)}   // التتبع المباشر (تجريبي): للحاجزين وقت الرحلة بس
  if(PN&&(visitK!==r[1]||Date.now()-visitT>60000)){visitK=r[1];visitT=Date.now();Promise.resolve(sb.rpc('visit',{p_token:r[1],p_dev:dev})).then(x=>{if(x&&x.error)console.warn('visit',x.error.message)},()=>{})}   // بيتكرر كل دقيقة وعند الرجوع للتطبيق، عشان الاسم يفضل ظاهر عند المسؤول
  const tab=TABS.some(t=>t[0]===r[2])?r[2]:'book',key=r[1]+'|'+tab;
  if(render.k!==key){render.k=key;mount(tab);window.scrollTo(0,0)}
@@ -55,7 +82,7 @@ function mount(tab){const a=$('app'),hd='<div id="hd"></div>';
  else if(tab==='list')a.innerHTML=hd+'<div class="card"><b>قائمة الحجز</b><div id="list"></div></div>';
  else if(tab==='chat')a.innerHTML=hd+chatSkeleton();
  else if(tab==='settings')a.innerHTML=hd+'<div id="stt"></div>';
- else a.innerHTML=hd+'<div class="card"><b>خط السير</b><div id="mt"></div></div>'}
+ else a.innerHTML=hd+'<div class="card"><b>خط السير</b><div id="mt"></div></div><div id="lmbox"></div>'}
 /* زرار الحجز: متعطّل قبل الميعاد ويتفعّل في الثانية بالظبط (بتوقيت السيرفر) */
 /* عدّاد الزرار: أيام ← ساعات (أكتر من ساعة) ← دقايق وثواني في آخر ساعة بس */
 const arU=(n,one,two,few,many)=>n===1?one:n===2?two:(n>=3&&n<=10)?n+' '+few:n+' '+many;
@@ -75,7 +102,7 @@ function tickBtn(){const c=CARS[0],b=$('bk');if(!c||!b||(R()[2]||'book')!=='book
  if(rem>0){const t='⏳ '+cdText(rem);if(b.textContent!==t)b.textContent=t;b.disabled=true}
  else{if(b.disabled||!/^احجز/.test(b.textContent)){b.disabled=false;bkLabel()}}}
 function upd(tab,c){const bs=carB(c),conf=bs.slice(0,capOf(c)),g=grp(c);
- $('hd').innerHTML=`<div class="hello">أهلًا يا <b>${esc(PN)}</b> 👋</div><div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${(tab==='book'||tab==='list')?banHtml(c)+`<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`:''}${liveHtml()}`;
+ $('hd').innerHTML=`<div class="hello">أهلًا يا <b>${esc(PN)}</b> 👋</div><div class="hd"><div class="top"><h1>${esc(c.name)} ${g?`<span class="tag">${esc(g.name)}</span>`:''}</h1></div>${c.details?`<p class="mut" style="margin:4px 0">${esc(c.details)}</p>`:''}</div>${(tab==='book'||tab==='list')?banHtml(c)+`<div class="mini">${cntHtml(c,conf,bs.length-conf.length)}</div>`:''}${liveHtml(tab)}`;
  if(tab==='book'){fillSel(c);const open=(c.status==='open'||c.status==='going')&&!c.book_closed;$('fm').hidden=!open;
   $('nt').innerHTML=open?(opened(c)?'':'<div class="notice">⏳ الحجز لسه مفتحش، هيفتح '+bt(c.book_at)+'. جهّز محطتك دلوقتي، وزرار «احجز» هيتفعّل لوحده في الميعاد بالظبط. الأولوية لأسرع حجز.</div>'):'<div class="notice">الحجز مقفول لهذه العربة.</div>';
   $('bres').innerHTML=LAST&&LAST.car===c.id?`<div class="card" style="border:2px solid var(--go)"><div class="top"><b>✅ تم تسجيل حجزك</b><button data-a="bresx" aria-label="إغلاق">✕</button></div><p style="margin:6px 0 0">${esc(LAST.name)} - ${esc(LAST.pos)}</p><p style="margin:4px 0 0">🕒 وقت حجزك بالظبط: <b dir="ltr">${esc(LAST.time)}</b></p></div>`:'';
@@ -83,7 +110,7 @@ function upd(tab,c){const bs=carB(c),conf=bs.slice(0,capOf(c)),g=grp(c);
  else if(tab==='list')$('list').innerHTML=rowsHtml(c,bs,false);
  else if(tab==='chat')updChat();
  else if(tab==='settings')$('stt').innerHTML=settingsHtml();
- else $('mt').innerHTML=metroHtml(c,conf)}
+ else{$('mt').innerHTML=metroHtml(c,conf);mapUpd()}}
 async function doBook(){const c=CARS[0];if(!c||!PN)return;if((c.status!=='open'&&c.status!=='going')||c.book_closed)return toast('الحجز مقفول');
  if(!opened(c))return toast('الحجز لسه مفتحش');
  const sv=$('st').value,pt=$('pko').value.trim(),dv=$('dr').value,drop=dv==='other'?$('dro').value.trim():dv;
@@ -99,10 +126,12 @@ async function doBook(){const c=CARS[0];if(!c||!PN)return;if((c.status!=='open'&
  await load();
  const cc=CARS[0]||c,pos=carB(cc).findIndex(x=>x.id===res.data.id)+1,cp=capOf(cc);
  LAST={car:cc.id,name:PN,pos:pos<=cp?'رقمك '+pos+' (مؤكد)':'احتياطي رقم '+(pos-cp),time:bt(res.data.created_at,'ms')};render();toast(pos<=cp?`تم حجزك، رقمك ${pos}`:`العربة مكتملة، انت احتياطي رقم ${pos-cp}`)}
-async function pageAct(a){
+async function pageAct(a,b){
  if(a==='inst'){await doInstall();render();return}
  if(a==='ntf'){await doNotif();return}
  if(a==='regname'){const n=(($('gn')||{}).value||'').trim();if(n.length<2)return toast('اكتب اسمك (حرفين على الأقل)');const raw=(($('gp')||{}).value||'').trim();if(!raw)return toast('رقم الهاتف مطلوب');const ph=phClean(raw);if(!ph)return toast(PHMSG);const {data,error}=await sb.rpc('dev_signup',{p_dev:dev,p_name:n,p_phone:ph,p_token:(R()[0]==='car'?R()[1]:null)});if(error)return toast(error.message);PN=data||n;PH=ph;loadChat.me=0;render();return}
+ if(a==='mz'){MAP.z=Math.max(12,Math.min(18,MAP.z+(+b.dataset.d)));mapReset();mapDraw(true);return}
+ if(a==='mfol'){MAP.fol=true;mapDraw(true);return}
  if(a==='shareloc'){locPush(false);return}
  if(a==='stoploc'){stopLoc();return}
  if(a==='setph'){form('رقم التليفون',[{k:'p',l:'رقم موبايلك (بيظهر للسائق والمسؤول بس)',t:'tel',v:PH||''}],v=>savePhone(v.p));return}
